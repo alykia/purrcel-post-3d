@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>Purrcel Post</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <meta name="theme-color" content="#ffe3c4" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Purrcel Post" />
+  <script type="module" crossorigin src="./assets/index-zTSK1lWu.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-wpV19Pj_.css">
+</head>
+<body>
+    <canvas id="scene3d" aria-hidden="true"></canvas>
+    <div id="app">
+        <header id="top">
+            <button id="btnLevels" class="iconBtn menuBtn" title="Pause and open the menu" aria-label="Pause and open the menu"></button>
+            <div id="title">
+                <small id="levelNum">Level 1</small>
+                <b id="levelName">First Parcel</b>
+            </div>
+            <div class="topRight">
+                <button id="btnHint" class="iconBtn" title="Hint" aria-label="Hint"></button>
+                <button id="btnSound" class="iconBtn" title="Sound" aria-label="Sound"></button>
+            </div>
+        </header>
+
+        <!-- The order: which cat comes in, what each box wants -->
+        <section id="order" aria-label="Delivery order"></section>
+        <div id="hint"></div>
+
+        <main id="boardWrap">
+            <canvas id="board"></canvas>
+            <div id="toolbar" class="hidden"></div>
+            <!-- Hint bubble -->
+            <div id="tip" class="hidden"><span id="tipText"></span><button id="btnTipAction" class="pill hidden">Show me</button></div>
+        </main>
+
+        <footer id="bottom">
+            <!-- Failure message: covers the tray (not needed while a result shows) -->
+            <div id="banner" class="hidden">
+                <div class="bannerText">
+                    <b id="bannerMsg">Wrong cat. Still adorable.</b>
+                    <small>Your machines are still where you left them.</small>
+                </div>
+                <button id="btnRetry" class="pill">Try again</button>
+            </div>
+            <div id="tray" aria-label="Machines"></div>
+            <div id="controls">
+                <div class="ctlSide left">
+                    <button id="btnUndo" class="ctl" title="Undo (Ctrl+Z)"><span></span><small>Undo</small></button>
+                    <button id="btnReset" class="ctl" title="Clear the board"><span></span><small>Reset</small></button>
+                </div>
+                <!-- The signature paw: the whole paw (toes, pad and the gaps between) is the button -->
+                <button id="btnPlay" class="paw" title="Play (Space)" aria-label="Play">
+                    <svg viewBox="0 0 100 94" aria-hidden="true">
+                        <g class="pawShadow" transform="translate(0 5)">
+                            <ellipse cx="17" cy="37" rx="11.5" ry="14" transform="rotate(-28 17 37)" />
+                            <ellipse cx="37.5" cy="17" rx="11.5" ry="14" transform="rotate(-9 37.5 17)" />
+                            <ellipse cx="62.5" cy="17" rx="11.5" ry="14" transform="rotate(9 62.5 17)" />
+                            <ellipse cx="83" cy="37" rx="11.5" ry="14" transform="rotate(28 83 37)" />
+                            <path d="M50 39 C71 39 85 55 83 71 C81 86 66 90 50 85 C34 90 19 86 17 71 C15 55 29 39 50 39 Z" />
+                        </g>
+                        <g class="pawBody">
+                            <ellipse class="toe" cx="17" cy="37" rx="11.5" ry="14" transform="rotate(-28 17 37)" />
+                            <ellipse class="toe" cx="37.5" cy="17" rx="11.5" ry="14" transform="rotate(-9 37.5 17)" />
+                            <ellipse class="toe" cx="62.5" cy="17" rx="11.5" ry="14" transform="rotate(9 62.5 17)" />
+                            <ellipse class="toe" cx="83" cy="37" rx="11.5" ry="14" transform="rotate(28 83 37)" />
+                            <path class="pad" d="M50 39 C71 39 85 55 83 71 C81 86 66 90 50 85 C34 90 19 86 17 71 C15 55 29 39 50 39 Z" />
+                            <ellipse class="shine" cx="36" cy="51" rx="9" ry="4.5" transform="rotate(-25 36 51)" />
+                            <ellipse class="shine" cx="33" cy="12" rx="4" ry="2.2" transform="rotate(-30 33 12)" />
+                            <ellipse class="shine" cx="58" cy="11" rx="4" ry="2.2" transform="rotate(-10 58 11)" />
+                        </g>
+                        <g id="pawIcon"></g>
+                    </svg>
+                </button>
+                <div class="ctlSide right">
+                    <button id="btnSpeed" class="ctl" title="Playback speed"><span class="speedLbl">1×</span><small>Speed</small></button>
+                </div>
+            </div>
+        </footer>
+
+        <!-- Level complete -->
+        <div id="win" class="modal hidden">
+            <div class="card winCard">
+                <div class="stamps"><i></i><i></i><i></i></div>
+                <h2 id="winTitle">Delivered!</h2>
+                <p id="winSub">5 stars from a very happy customer.</p>
+                <div class="row">
+                    <button id="btnWinMap" class="pill ghost iconPill" aria-label="World levels"></button>
+                    <button id="btnReplay" class="pill ghost">Replay</button>
+                    <button id="btnNext" class="pill big">Next level</button>
+                </div>
+            </div>
+        </div>
+
+        <canvas id="ghost"></canvas>
+    </div>
+
+    <!-- ============================================================ menus (over the 3D stage) -->
+    <section id="menuScreen" class="screen hidden">
+        <div class="logo">
+            <small>a cat parcel adventure</small>
+            <h1>Purrcel<br />Post</h1>
+        </div>
+        <div class="menuBottom">
+            <button id="btnMenuPlay" class="bigPaw" aria-label="Play">
+                <svg viewBox="0 0 100 94" aria-hidden="true">
+                    <g class="pawBody">
+                        <ellipse class="toe" cx="17" cy="37" rx="11.5" ry="14" transform="rotate(-28 17 37)" />
+                        <ellipse class="toe" cx="37.5" cy="17" rx="11.5" ry="14" transform="rotate(-9 37.5 17)" />
+                        <ellipse class="toe" cx="62.5" cy="17" rx="11.5" ry="14" transform="rotate(9 62.5 17)" />
+                        <ellipse class="toe" cx="83" cy="37" rx="11.5" ry="14" transform="rotate(28 83 37)" />
+                        <path class="pad" d="M50 39 C71 39 85 55 83 71 C81 86 66 90 50 85 C34 90 19 86 17 71 C15 55 29 39 50 39 Z" />
+                        <path class="tri" d="M43 56 L62 66.5 L43 77 Z" />
+                    </g>
+                </svg>
+                <b id="menuPlayLbl">Play</b>
+            </button>
+            <small id="menuContinueSub" class="menuSub"></small>
+            <div class="menuRow">
+                <button id="btnMenuWorlds" class="pill ghost"><span class="ic"></span>Worlds</button>
+                <button id="btnMenuSettings" class="iconBtn" aria-label="Settings"></button>
+                <button id="btnMenuCredits" class="iconBtn" aria-label="Credits"></button>
+            </div>
+        </div>
+    </section>
+
+    <section id="mapScreen" class="screen hidden">
+        <header class="screenHead">
+            <button id="btnMapHome" class="iconBtn" aria-label="Main menu"></button>
+            <h2>World Map</h2>
+            <button id="btnMapSettings" class="iconBtn" aria-label="Settings"></button>
+        </header>
+        <div id="mapScroll"><div id="mapLabels"></div></div>
+    </section>
+
+    <section id="worldScreen" class="screen hidden">
+        <header class="screenHead">
+            <button id="btnWorldBack" class="iconBtn" aria-label="World map"></button>
+            <div class="worldTitle"><small id="worldNum">World 1</small><b id="worldName">The Cat Workshop</b></div>
+            <button id="btnWorldSettings" class="iconBtn" aria-label="Settings"></button>
+        </header>
+        <div id="worldPanel">
+            <p id="worldTag"></p>
+            <div id="worldProgress"><i></i><span></span></div>
+            <div id="levelPath"></div>
+        </div>
+    </section>
+
+    <!-- pause (in a level) -->
+    <div id="pause" class="modal fixed hidden">
+        <div class="card menuCard">
+            <h2>Paws-ed</h2>
+            <p id="pauseWhere" class="sub"></p>
+            <button id="btnResume" class="pill big">Resume</button>
+            <button id="btnRestart" class="pill ghost">Restart level</button>
+            <div class="pauseGrid">
+                <button id="btnPauseWorld" class="pill ghost"><span class="ic"></span>Levels</button>
+                <button id="btnPauseMap" class="pill ghost"><span class="ic"></span>World map</button>
+                <button id="btnPauseMenu" class="pill ghost"><span class="ic"></span>Main menu</button>
+                <button id="btnPauseSettings" class="pill ghost"><span class="ic"></span>Settings</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="settings" class="modal fixed hidden">
+        <div class="card menuCard">
+            <h2>Settings</h2>
+            <label class="slider"><span>Music</span><input id="setMusic" type="range" min="0" max="100" /></label>
+            <label class="slider"><span>Sound effects</span><input id="setSfx" type="range" min="0" max="100" /></label>
+            <div class="toggleRow">
+                <span>Visual effects</span>
+                <div class="seg"><button id="setFxFull">Full</button><button id="setFxReduced">Reduced</button></div>
+            </div>
+            <button id="btnResetProgress" class="pill ghost danger">Reset progress</button>
+            <button id="btnCloseSettings" class="pill big">Done</button>
+        </div>
+    </div>
+
+    <div id="credits" class="modal fixed hidden">
+        <div class="card menuCard">
+            <h2>Credits</h2>
+            <p class="sub">Purrcel Post: a silly cat parcel puzzle.</p>
+            <ul class="creditList">
+                <li><b>Game design &amp; direction</b><span>The Purrcel Post team</span></li>
+                <li><b>Code</b><span>Claude (Anthropic)</span></li>
+                <li><b>3D art</b><span>Astra 6.3 in Blender</span></li>
+                <li><b>Built with</b><span>three.js, Vite, TypeScript</span></li>
+                <li><b>Sounds</b><span>Made in code, live</span></li>
+            </ul>
+            <p class="sub small">No cats were harmed. Several were mildly offended.</p>
+            <button id="btnCloseCredits" class="pill big">Back</button>
+        </div>
+    </div>
+
+    <!-- world complete -->
+    <div id="worldDone" class="modal fixed hidden">
+        <div class="card winCard worldDoneCard">
+            <div class="burst"></div>
+            <small id="wdKicker">World 1 complete!</small>
+            <h2 id="wdTitle">The workshop is purring</h2>
+            <p id="wdSub"></p>
+            <div id="wdNext" class="wdNext"><small>Now open</small><b id="wdNextName">Past Your Bedtime</b></div>
+            <div class="row">
+                <button id="btnWdMap" class="pill ghost">World map</button>
+                <button id="btnWdGo" class="pill big">Let's go!</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="fade" class="hidden"></div>
+</body>
+</html>

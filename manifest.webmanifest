@@ -1,0 +1,9 @@
+{
+  "name": "Purrcel Post",
+  "short_name": "Purrcel Post",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffe9d2",
+  "theme_color": "#ffe3c4",
+  "start_url": "./"
+}
