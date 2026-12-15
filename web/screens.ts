@@ -3,7 +3,7 @@
  * credits, and the shared pause and settings cards. The 3D stage (MenuStage) draws the dioramas behind
  * the menus; the game screen draws the board. Everything here is DOM over the 3D canvas.
  */
-import { WorldDef, WORLDS } from '../scripts/DATA_Worlds';
+import { COMING_SOON, WorldDef, WORLDS } from '../scripts/DATA_Worlds';
 import { WORLD_LEVELS, WORLD_START } from '../scripts/DATA_WorldLevels';
 import { Sfx } from './audio';
 import { ICONS } from './icons';
@@ -48,6 +48,9 @@ export interface ScreenHost {
 }
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/** Map without 3D: px between two names. */
+const FLAT_STEP = 84;
 
 export class Screens {
     screen: ScreenId = 'menu';
@@ -123,6 +126,7 @@ export class Screens {
         });
         $('creditsRoll').addEventListener('pointerdown', () => (this.rollFrom = performance.now() + 2500));
         $('creditsRoll').addEventListener('wheel', () => (this.rollFrom = performance.now() + 1500), { passive: true });
+        $('mapScroll').addEventListener('scroll', () => this.followMap(), { passive: true });
         $('mapCard').addEventListener('click', () => {
             tap();
             this.showWorld(WORLDS[this.mapPick]);
@@ -299,6 +303,10 @@ export class Screens {
         this.pendingReveal = toReveal >= 0 ? toReveal : null;
         this.mapPick = this.pendingReveal ?? worldFor(p.continueLevel()).number - 1;
         this.host.stage?.showMap((w) => !p.worldUnlocked(w) || (toReveal >= 0 && w === WORLDS[toReveal]), this.mapPick);
+        this.sizeMap(0);
+        // a chosen world above the page: scroll up to it
+        const top = this.host.stage?.islandAt(this.mapPick).y ?? 90 + (5 - this.mapPick) * FLAT_STEP;
+        if (top < 0) this.sizeMap(window.innerHeight * 0.4 - top);
         this.buildMap();
         if (this.pendingReveal !== null) {
             const i = this.pendingReveal;
@@ -313,29 +321,63 @@ export class Screens {
         }
     }
 
+    /** Map: px it is scrolled up, towards the worlds to come. */
+    private mapUp = 0;
+
+    /** The map's scroll room; `up`: where to scroll it. */
+    private sizeMap(up: number): void {
+        const box = $('mapScroll');
+        const above = this.host.stage?.mapAbove ?? (WORLDS.length + COMING_SOON - 6) * FLAT_STEP;
+        $('mapSpace').style.height = `${box.clientHeight + above}px`;
+        $('mapPage').style.height = `${box.clientHeight}px`;
+        box.scrollTop = above - up;
+        this.followMap();
+    }
+
+    /** The islands and their labels follow the scrolling. */
+    private followMap(): void {
+        const box = $('mapScroll');
+        if (this.screen !== 'map' || !box.clientHeight) return;
+        this.mapUp = Math.max(0, box.scrollHeight - box.clientHeight - box.scrollTop);
+        this.host.stage?.scrollMap(this.mapUp);
+        $('mapLabels').style.transform = `translateY(${this.mapUp}px)`;
+    }
+
     /** The islands' tap areas with their lock or tick, and the card about the chosen world. */
     private buildMap(): void {
         const box = $('mapLabels');
         box.innerHTML = '';
         const st = this.host.stage;
         const p = this.host.prog;
-        WORLDS.forEach((w, i) => {
-            const open = p.worldUnlocked(w) && p.revealed.has(w.id);
-            // without 3D there are no islands: a plain column of names
-            const pos = st ? st.islandAt(i) : { x: window.innerWidth / 2, y: 90 + (5 - i) * 84, d: 150 };
-            const el = document.createElement('button');
-            el.className = `island${open ? '' : ' locked'}${i === this.mapPick ? ' current' : ''}`;
+        // without 3D there are no islands: a plain column of names
+        const place = (el: HTMLElement, i: number) => {
+            const pos = st ? st.islandAt(i) : { x: window.innerWidth / 2, y: 90 + (5 - i) * FLAT_STEP + this.mapUp, d: 150 };
             el.style.left = `${pos.x}px`;
-            el.style.top = `${pos.y}px`;
+            el.style.top = `${pos.y - this.mapUp}px`;
             el.style.width = `${pos.d}px`;
             el.style.height = `${pos.d * 0.86}px`;
-            el.setAttribute('aria-label', `World ${w.number}: ${w.name}${open ? '' : ' (locked)'}`);
             if (!st) {
                 el.classList.add('flat');
                 el.style.width = '250px';
                 el.style.height = '58px';
-                el.textContent = open ? w.name : '???';
             }
+            // reached with the keyboard: bring it into view
+            el.addEventListener('focus', () => {
+                const y = pos.y - this.mapUp;
+                if (el.matches(':focus-visible')) this.sizeMap(y < 90 ? 90 - y : 0);
+            });
+        };
+        const shut = (el: HTMLElement) => {
+            this.host.sfx.deny();
+            el.animate([{ translate: '0' }, { translate: '-5px' }, { translate: '5px' }, { translate: '0' }], { duration: 280 });
+        };
+        WORLDS.forEach((w, i) => {
+            const open = p.worldUnlocked(w) && p.revealed.has(w.id);
+            const el = document.createElement('button');
+            el.className = `island${open ? '' : ' locked'}${i === this.mapPick ? ' current' : ''}`;
+            place(el, i);
+            el.setAttribute('aria-label', `World ${w.number}: ${w.name}${open ? '' : ' (locked)'}`);
+            if (!st) el.textContent = open ? w.name : '???';
             if (!open || p.worldDone(w)) {
                 const b = document.createElement('i');
                 b.className = open ? 'doneBadge' : 'lockBadge';
@@ -345,11 +387,7 @@ export class Screens {
             el.addEventListener('click', () => {
                 this.host.sfx.unlock();
                 this.host.music.unlock();
-                if (!open) {
-                    this.host.sfx.deny();
-                    el.animate([{ translate: '0' }, { translate: '-5px' }, { translate: '5px' }, { translate: '0' }], { duration: 280 });
-                    return;
-                }
+                if (!open) return shut(el);
                 this.host.sfx.tap();
                 // a first tap sends the courier there, a second one goes in
                 if (i === this.mapPick) {
@@ -362,6 +400,19 @@ export class Screens {
             });
             box.appendChild(el);
         });
+        for (let k = 0; k < COMING_SOON; k++) {
+            const i = WORLDS.length + k;
+            const el = document.createElement('button');
+            el.className = 'island locked soon';
+            el.setAttribute('aria-label', `World ${i + 1}: coming soon`);
+            el.innerHTML = `<i class="lockBadge">${ICONS.lock}</i><span class="soonSign">Coming soon</span>`;
+            place(el, i);
+            el.addEventListener('click', () => {
+                this.host.sfx.unlock();
+                shut(el);
+            });
+            box.appendChild(el);
+        }
         const w = WORLDS[this.mapPick];
         const n = p.doneCount(w);
         const total = p.levelsOf(w).length;
@@ -552,7 +603,10 @@ export class Screens {
 
     layout(): void {
         this.host.stage?.layout(window.innerWidth, window.innerHeight);
-        if (this.screen === 'map') this.buildMap();
+        if (this.screen === 'map') {
+            this.sizeMap(this.mapUp);
+            this.buildMap();
+        }
         if (this.screen === 'world') this.placeWorld();
         if (this.screen === 'arrive') this.placeTick();
         if (this.screen === 'credits') this.placeCreditCats();

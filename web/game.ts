@@ -12,7 +12,7 @@ import { loadModel, onModelLoaded } from './view3d/assets';
 import { MenuStage } from './view3d/dioramas';
 import { blit, FLUFF_ROOM, PEEK, Thumbs } from './view3d/thumbs';
 import { BOX_TOP, loadUi, paintPaw, paintShelf, paintToolbox } from './view3d/uiArt';
-import { Avoid, coverCost, placeWishes, Rect } from './wishes';
+import { Avoid, bubbleArt, coverCost, placeWishes, Rect } from './wishes';
 import { Progress, worldFor } from './progress';
 import { applyTheme, Screens } from './screens';
 import { Music } from './music';
@@ -33,9 +33,6 @@ import { BoardView, Mode, Preview } from './render';
 
 /** Seconds per tick at 1x speed (one tile of walking). */
 const TICK_SECONDS = 0.5;
-
-/** How far an order's A / B tag sticks out above it (.wish .tag). */
-const TAG_UP = 11;
 
 interface Piece {
     type: ComponentType;
@@ -112,8 +109,10 @@ export class Game {
     private toolbar = $<HTMLElement>('toolbar');
     private bin = $<HTMLButtonElement>('btnBin');
     /** The thought bubbles: one per delivery spot (its size, and where it floats now). */
-    private wishes: { box: string; el: HTMLElement; dots: HTMLElement[]; w: number; h: number; at?: Rect }[] = [];
+    private wishes: { box: string; el: HTMLElement; bar: number; w: number; h: number; at?: Rect; art?: string }[] = [];
     private wishS = 0;
+    /** Spots whose bubble hangs under them. */
+    private bubbleBelow = new Set<string>();
     /** Where the pointing helper cat, its words and its sign are (a bubble under them goes see-through). */
     private peekRects: Rect[] = [];
     /** The helper cat: what it points at (null = just talking), and whether it waits for the first move. */
@@ -281,7 +280,6 @@ export class Game {
         this.buildTray();
         this.hideModals();
         this.relayout();
-        this.buildWishes();
         this.refreshUi();
         // the helper cat says the level's opening line until the first machine is picked up
         if (this.level.hint && !mine.length) this.say(this.level.hint, { opening: true });
@@ -303,7 +301,8 @@ export class Game {
         });
     }
 
-    private relayout(): void {
+    /** `roomTop`: how far the board moves down so a top-row goal's bubble fits above it. */
+    private relayout(roomTop = 0): void {
         this.fitTitle();
         const r = this.wrap.getBoundingClientRect();
         // The canvas bleeds into the page's side padding so cats at the doors are never cut off.
@@ -315,15 +314,15 @@ export class Game {
         this.canvas.style.top = `${-bleedTop}px`;
         this.canvas.style.width = `${r.width + bleed * 2}px`;
         this.canvas.style.height = `${r.height + bleedTop}px`;
-        this.view.layout(this.board, r.width + bleed * 2, r.height + bleedTop, bleed, bleedTop);
+        this.view.layout(this.board, r.width + bleed * 2, r.height + bleedTop, bleed, bleedTop, roomTop);
         const cr = this.canvas.getBoundingClientRect();
         this.view.pageX = cr.left;
         this.view.pageY = cr.top;
         this.view.three?.layout(window.innerWidth, window.innerHeight, { ox: cr.left + this.view.ox, oy: cr.top + this.view.oy, Sx: this.view.Sx, Sy: this.view.Sy });
         if (document.body.classList.contains('won')) this.view.three?.moveCloseUp(this.winSpot());
         this.paintBox();
-        if (this.wishes.length && this.wishS !== this.view.S) this.buildWishes(); // the tiles changed size
-        else this.placeWishBubbles();
+        const short = !this.wishes.length || this.wishS !== this.view.S ? this.buildWishes() : this.placeWishBubbles();
+        if (short > 1 && roomTop < 80) return this.relayout(roomTop + short);
         this.placeToolbar();
         this.placePeek();
         this.placeRailMsg();
@@ -428,16 +427,16 @@ export class Game {
             const size = Math.round(body * 1.25 * k);
             add(catPreviewCanvas(c, size, 'happy'), size, size * 0.12, 'cat');
         }
-        fig.style.width = `${Math.round(body * k * (c.fluffy ? 1.2 : 1.02))}px`;
-        // room for the A / B tag above the ears, or above what it wears on its head
+        fig.style.width = `${Math.round(body * k * (c.fluffy ? 1.14 : 1.02))}px`;
+        // up to its ears, or to what it wears on its head
         const g = c.gear ?? [];
         const hat = g.includes('crown') ? 0.24 : g.includes('antenna') ? 0.26 : c.form === 'robot' ? 0.2 : g.includes('armour') ? 0.1 : 0;
-        fig.style.height = `${Math.round(bar + unit * (0.5 + (c.fluffy ? 0.04 : 0) + hat) + 8)}px`;
+        fig.style.height = `${Math.round(bar + unit * (0.5 + (c.fluffy ? 0.04 : 0) + hat) + 6)}px`;
         return fig;
     }
 
-    /** What each delivery spot wants: its cats peeking over a bar with their size letters. */
-    private buildWishes(): void {
+    /** What each delivery spot wants: its cats popping out over a plate with their size letters. Returns what `placeWishBubbles` does. */
+    private buildWishes(): number {
         const layer = $('wishes');
         layer.innerHTML = '';
         this.wishes = [];
@@ -447,8 +446,8 @@ export class Game {
             el.className = 'wish';
             el.dataset.box = b.id;
             el.style.setProperty('--c', BOX_TAG_COLORS[b.index % BOX_TAG_COLORS.length]);
-            const body = Math.max(26, Math.min(50, this.view.S * 0.74)) * (b.wants.length > 2 ? 0.88 : b.wants.length > 1 ? 0.94 : 1);
-            const bar = Math.round(Math.max(21, body * 0.58));
+            const body = Math.max(26, Math.min(38, this.view.S * 0.56)) * (b.wants.length > 2 ? 0.84 : b.wants.length > 1 ? 0.92 : 1);
+            const bar = Math.round(Math.max(17, body * 0.56));
             el.style.setProperty('--bar', `${bar}px`);
             const row = document.createElement('div');
             row.className = 'wishCats';
@@ -460,28 +459,20 @@ export class Game {
                 if (w.count > 1) fig.style.minWidth = `${Math.round(bar * 1.75)}px`;
                 row.appendChild(fig);
             });
-            const rail = document.createElement('i');
-            rail.className = 'wishBar';
             const tag = document.createElement('span');
             tag.className = 'tag';
             tag.textContent = b.id;
-            el.append(rail, row, tag);
+            el.append(row, tag);
             el.setAttribute('role', 'img');
             el.setAttribute('aria-label', `${this.world.destName} ${b.id} wants ${b.wants.map((w) => `${w.count} ${describeCat(w)}`).join(', ')}`);
             layer.appendChild(el);
-            const w = Math.max(48, Math.round(row.offsetWidth + 10));
-            const h = Math.round(row.offsetHeight + 5);
+            const w = Math.max(Math.round(bar * 1.8), Math.round(row.offsetWidth + 8));
+            const h = Math.round(row.offsetHeight);
             el.style.width = `${w}px`;
             el.style.height = `${h}px`;
-            const dots = [0, 1, 2].map(() => {
-                const d = document.createElement('i');
-                d.className = 'wishDot';
-                layer.appendChild(d);
-                return d;
-            });
-            this.wishes.push({ box: b.id, el, dots, w, h });
+            this.wishes.push({ box: b.id, el, bar, w, h });
         }
-        this.placeWishBubbles();
+        return this.placeWishBubbles();
     }
 
     /** A tile's rectangle in board-area coordinates. */
@@ -532,43 +523,42 @@ export class Game {
             const at = w.at;
             const over = under.some((q) => covers(at, q, 0.14));
             const aimed = !!aim && covers(at, aim, 0.14);
-            for (const el of [w.el, ...w.dots]) {
-                el.classList.toggle('over', over);
-                el.classList.toggle('aimed', aimed);
-            }
+            w.el.classList.toggle('over', over);
+            w.el.classList.toggle('aimed', aimed);
         }
     }
 
-    private placeWishBubbles(): void {
-        if (!this.wishes.length) return;
-        const avoid = this.boardAvoid();
+    /** Puts every bubble at its spot. Returns how many px the highest one is short of room at the top. */
+    private placeWishBubbles(): number {
+        if (!this.wishes.length) return 0;
         const spots = this.wishes.map((w) => {
             const b = this.board.boxes.find((q) => q.id === w.box)!;
-            // its tag sticks out above, the bar's thick edge below
-            return { spot: this.tileRect(b.x, b.y), w: w.w, h: w.h + TAG_UP + 6 };
+            return { spot: this.tileRect(b.x, b.y), w: w.w, h: w.h, reach: Math.max(0, w.w / 2 - w.bar * 0.7) };
         });
-        const area = { x: 2, y: -6, w: this.wrap.clientWidth - 4, h: this.wrap.clientHeight + 4 };
+        // (its top edge stays clear of the shelf's IN sign)
+        const area = { x: 3, y: 3, w: this.wrap.clientWidth - 6, h: this.wrap.clientHeight - 7 };
+        // a bubble stays all level, so hiding an obstacle or a puddle (the cheap ones) counts double
+        const avoid = this.boardAvoid().map((q) => (q.cost < 3 ? { ...q, cost: q.cost * 2 } : q));
         const at = placeWishes(spots, avoid, area);
+        let short = 0;
+        this.bubbleBelow = new Set(this.wishes.filter((_, i) => at[i].below).map((w) => w.box));
         this.wishes.forEach((w, i) => {
-            const r = (w.at = { x: at[i].x, y: at[i].y + TAG_UP, w: w.w, h: w.h });
-            w.el.style.transform = `translate(${r.x}px, ${r.y}px)`;
-            // three puffs leading from the bubble down to its spot
+            const { r, below } = at[i];
             const s = spots[i].spot;
-            const bx = r.x + r.w / 2;
-            const by = r.y + r.h / 2;
-            const tx = s.x + s.w / 2;
-            const ty = s.y + s.h * 0.45;
-            const L = Math.hypot(tx - bx, ty - by) || 1;
-            const ux = (tx - bx) / L;
-            const uy = (ty - by) / L;
-            const from = Math.min(Math.abs(ux) > 0.01 ? r.w / 2 / Math.abs(ux) : 1e9, Math.abs(uy) > 0.01 ? r.h / 2 / Math.abs(uy) : 1e9) + (uy < -0.5 ? 13 : 4); // clear of the bar's edge, or of the tag on top
-            const to = L - Math.min(s.w, s.h) * 0.3;
-            w.dots.forEach((d, k) => {
-                const at = from + Math.max(6, to - from) * [0.12, 0.48, 0.82][k];
-                d.style.transform = `translate(${bx + ux * at}px, ${by + uy * at}px) translate(-50%, -50%) scale(${[1, 0.74, 0.5][k]})`;
-            });
+            w.at = r;
+            short = Math.max(short, area.y - r.y);
+            w.el.style.transform = `translate(${r.x}px, ${r.y}px)`;
+            // the tail ends in the middle of the spot
+            const mid = s.y + s.h * (below ? 0.53 : 0.47);
+            const art = bubbleArt(w.w, w.h, w.bar, s.x + s.w / 2 - r.x, below ? r.y - mid : mid - r.y - r.h, below);
+            if (art.back + art.front !== w.art) {
+                w.art = art.back + art.front;
+                w.el.querySelectorAll(':scope > svg').forEach((e) => e.remove());
+                w.el.insertAdjacentHTML('afterbegin', w.art);
+            }
         });
         this.fadeWishes();
+        return Math.ceil(short);
     }
 
     /** The toolbox picture behind the tray. */
@@ -1402,6 +1392,7 @@ export class Game {
                 fails: this.sim?.outcome.fails ?? null,
                 alarm: this.mode === 'result' && !!this.sim && !this.sim.outcome.success,
                 doorPoke: this.doorPoke,
+                bubbleBelow: this.bubbleBelow,
             },
             dt,
         );
@@ -1820,7 +1811,7 @@ export class Game {
         const th = text.offsetHeight;
         const cat = 66;
         const cell = this.peek.cell;
-        const avoid = [...this.boardAvoid(), ...this.placements.map((p) => ({ ...this.tileRect(p.x, p.y), cost: 4 })), ...this.wishes.filter((w) => w.at).map((w) => ({ ...w.at!, y: w.at!.y - TAG_UP, h: w.at!.h + TAG_UP, cost: 14 }))];
+        const avoid = [...this.boardAvoid(), ...this.placements.map((p) => ({ ...this.tileRect(p.x, p.y), cost: 4 })), ...this.wishes.filter((w) => w.at).map((w) => ({ ...w.at!, cost: 14 }))];
         const tile = this.view.Sx * this.view.Sy;
         const rects = (cy: number, left: boolean, above: boolean): Rect[] => [
             { x: left ? -10 : W - cat + 10, y: cy - cat / 2, w: cat, h: cat },

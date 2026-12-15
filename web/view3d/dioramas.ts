@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { CatAttrs } from '../../scripts/DATA_Cats';
 import { Mood } from '../../scripts/SIM_Run';
 import { ComponentType } from '../../scripts/DATA_Components';
-import { WorldDef, WorldId, WORLDS } from '../../scripts/DATA_Worlds';
+import { COMING_SOON, WorldDef, WorldId, WORLDS } from '../../scripts/DATA_Worlds';
 import { model, namedRoot } from './assets';
 import { CatRig } from './catRig';
 import { MachineObj } from './machines';
@@ -64,11 +64,51 @@ const GUESTS: Record<WorldId, { a: CatAttrs; beh: Behaviour }[]> = {
 
 const SIGNATURE: Record<WorldId, ComponentType> = { workshop: 'launcher', bedtime: 'teleporter', space: 'antenna', gothic: 'converter', robots: 'robot', medieval: 'crown' };
 
+/** The cloud over a locked island. */
+function cloudCover(R: number): THREE.Group {
+    const g = new THREE.Group();
+    for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2;
+        const p = new THREE.Mesh(new THREE.SphereGeometry(R * (0.42 + (i % 3) * 0.08), 18, 14), softMat('#ffffff', 0.9));
+        p.position.set(Math.cos(a) * R * 0.55, 0.45 + (i % 2) * 0.2, Math.sin(a) * R * 0.5);
+        p.userData.home = p.position.clone();
+        g.add(p);
+    }
+    const mid = new THREE.Mesh(new THREE.SphereGeometry(R * 0.6, 20, 16), softMat('#f4f1ff', 0.9));
+    mid.position.y = 0.75;
+    mid.userData.home = mid.position.clone();
+    g.add(mid);
+    return g;
+}
+
+/** A bare island. */
+function islandBase(R: number, frame: string, tile: string, ground: string): THREE.Object3D[] {
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(R, R * 0.92, 0.42, 48), softMat(frame, 0.55));
+    base.position.y = -0.21;
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.93, R * 0.93, 0.06, 48), softMat(tile, 0.6));
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(R * 0.96, 0.07, 12, 48), softMat(shade(frame, 0.08), 0.45));
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.02;
+    const under = new THREE.Mesh(new THREE.ConeGeometry(R * 0.85, R * 0.7, 32), softMat(shade(ground, -0.08), 0.85));
+    under.rotation.x = Math.PI;
+    under.position.y = -0.42 - R * 0.35;
+    return [base, top, rim, under];
+}
+
+/** A world that isn't made yet: no hint of its theme, just an island under a cloud. */
+function soonIsland(R: number): THREE.Group {
+    const g = new THREE.Group();
+    g.add(...islandBase(R, '#b9b0dc', '#e4def6', '#b9b0dc'));
+    shadowed(g);
+    g.add(cloudCover(R));
+    return g;
+}
+
 export class Diorama {
     readonly root = new THREE.Group();
     private cats: DCat[] = [];
     private machine: MachineObj | null = null;
-    private cloud = new THREE.Group();
+    private cloud: THREE.Group;
     private cloudT = -1;
     private dest: THREE.Object3D;
     locked = false;
@@ -94,17 +134,7 @@ export class Diorama {
             return null;
         };
         // island
-        const base = new THREE.Mesh(new THREE.CylinderGeometry(R, R * 0.92, 0.42, 48), softMat(T.frame, 0.55));
-        base.position.y = -0.21;
-        const top = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.93, R * 0.93, 0.06, 48), softMat(T.tile, 0.6));
-        top.position.y = 0.0;
-        const rim = new THREE.Mesh(new THREE.TorusGeometry(R * 0.96, 0.07, 12, 48), softMat(shade(T.frame, 0.08), 0.45));
-        rim.rotation.x = Math.PI / 2;
-        rim.position.y = 0.02;
-        const under = new THREE.Mesh(new THREE.ConeGeometry(R * 0.85, R * 0.7, 32), softMat(shade(T.ground, -0.08), 0.85));
-        under.rotation.x = Math.PI;
-        under.position.y = -0.42 - R * 0.35;
-        this.root.add(base, top, rim, under);
+        this.root.add(...islandBase(R, T.frame, T.tile, T.ground));
         // destination, obstacle, prop, machine
         const tag = BOX_TAG_COLORS[(world.number + 1) % BOX_TAG_COLORS.length];
         this.dest = fromKit(`dest_${world.dest}`) ?? standInDest(world.dest, tag);
@@ -149,18 +179,7 @@ export class Diorama {
             const [sx, sz] = g.beh === 'box' ? [0, 0] : SPOTS[spot++ % SPOTS.length];
             this.cats.push({ rig, attrs: g.a, beh: g.beh, x: sx * R, z: sz * R, r: R * 0.28, phase: i * 2.1, seat: 0 });
         });
-        // cloud cover (locked)
-        for (let i = 0; i < 9; i++) {
-            const a = (i / 9) * Math.PI * 2;
-            const p = new THREE.Mesh(new THREE.SphereGeometry(R * (0.42 + (i % 3) * 0.08), 18, 14), softMat('#ffffff', 0.9));
-            p.position.set(Math.cos(a) * R * 0.55, 0.45 + (i % 2) * 0.2, Math.sin(a) * R * 0.5);
-            p.userData.home = p.position.clone();
-            this.cloud.add(p);
-        }
-        const mid = new THREE.Mesh(new THREE.SphereGeometry(R * 0.6, 20, 16), softMat('#f4f1ff', 0.9));
-        mid.position.y = 0.75;
-        mid.userData.home = mid.position.clone();
-        this.cloud.add(mid);
+        this.cloud = cloudCover(R); // locked
         this.root.add(this.cloud);
         this.cloud.visible = false;
     }
@@ -293,6 +312,8 @@ const DOTS = 7;
 const MAP_TOP = 26;
 const MAP_BOTTOM = 124;
 const MAP_R = 1.3;
+/** Map: islands on one page; the rest is above it, a scroll away. */
+const MAP_PAGE = 6;
 
 /** A tagged extra: a cat that travels (the courier on the map, the first visitor to a new world). */
 interface Traveller {
@@ -365,7 +386,13 @@ export class MenuStage {
     private k = 60;
     private elev = 50 * (Math.PI / 180);
     private center = new THREE.Vector3();
-    /** Island positions (map mode) in world space. */
+    /** Map: the islands still to come, above the last world. */
+    private soon: THREE.Group[] = [];
+    /** Map: how many px of it are above the page, and how far it is scrolled towards them. */
+    private above = 0;
+    private mapScroll = 0;
+    private skyFor = '';
+    /** Island positions (map mode) in world space, the ones to come last. */
     islands: THREE.Vector3[] = [];
     private traveller: Traveller | null = null;
     private chosen = 0;
@@ -409,6 +436,10 @@ export class MenuStage {
         this.dioramas = [];
         this.group.clear();
         this.islands = [];
+        this.soon = [];
+        this.above = 0;
+        this.mapScroll = 0;
+        this.skyFor = '';
         this.sparkles = null;
         this.pathDots = null;
         this.drifters = [];
@@ -484,7 +515,7 @@ export class MenuStage {
         this.layout(this.vw, this.vh);
     }
 
-    /** The whole journey on one page: every world, World 1 at the bottom. */
+    /** The whole journey, World 1 at the bottom, worlds to come on top. One page shows MAP_PAGE islands. */
     showMap(locked: (w: WorldDef) => boolean, chosen: number): void {
         this.mode = 'map';
         this.clear();
@@ -496,9 +527,15 @@ export class MenuStage {
             this.group.add(d.root);
             this.islands.push(new THREE.Vector3());
         });
-        this.addDots((WORLDS.length - 1) * DOTS, (j) => (locked(WORLDS[Math.floor(j / DOTS) + 1]) ? '#d9cbbd' : '#ffc94a'));
-        this.scene.background = gradientTexture([...WORLDS.map((w, i) => [0.94 - i * 0.175, w.theme.bg] as [number, string]).reverse()]);
-        for (let i = 0; i < 7; i++) this.drift(cloudPuff(0.5 + ((i * 37) % 10) / 14), ((i * 53) % 40) / 10 - 2, -1.8, 6.4 - i * 2.1, 0.05 + (i % 4) * 0.02, 8);
+        for (let i = 0; i < COMING_SOON; i++) {
+            const o = soonIsland(MAP_R);
+            this.soon.push(o);
+            this.group.add(o);
+            this.islands.push(new THREE.Vector3());
+        }
+        const closed = (w?: WorldDef) => !w || locked(w);
+        this.addDots((this.islands.length - 1) * DOTS, (j) => (closed(WORLDS[Math.floor(j / DOTS) + 1]) ? '#d9cbbd' : '#ffc94a'));
+        for (let i = 0; i < 7 + COMING_SOON; i++) this.drift(cloudPuff(0.5 + ((i * 37) % 10) / 14), ((i * 53) % 40) / 10 - 2, -1.8, 6.4 - i * 2.1, 0.05 + (i % 4) * 0.02, 8);
         this.lights();
         this.addSparkles('#fff3a8', 6, 14, 90);
         this.traveller = this.travel({ color: 'white', size: 'medium' }, 0.7, 2);
@@ -651,15 +688,43 @@ export class MenuStage {
         const H = this.vh - MAP_TOP - MAP_BOTTOM;
         const d = Math.min(w * 0.41, H * 0.25);
         this.k = d / (2 * MAP_R);
-        const step = (H - d * 1.12) / (WORLDS.length - 1);
-        this.dioramas.forEach((o, i) => {
+        const step = (H - d * 1.12) / (MAP_PAGE - 1);
+        this.above = Math.max(0, this.islands.length - MAP_PAGE) * step;
+        this.mapScroll = Math.min(this.mapScroll, this.above);
+        this.paintMapSky();
+        [...this.dioramas.map((o) => o.root), ...this.soon].forEach((root, i) => {
             const side = i % 2 ? 1 : -1;
             const p = this.floorAt(this.vw / 2 + side * w * 0.22, this.vh - MAP_BOTTOM - d * 0.56 - i * step);
             this.islands[i].copy(p);
-            o.root.position.copy(p);
-            o.root.scale.setScalar(i === this.chosen ? 1.12 : 0.97);
+            root.position.copy(p);
+            root.scale.setScalar(i === this.chosen ? 1.12 : 0.97);
         });
         for (let i = 0; i < this.islands.length - 1; i++) this.bendDots(i, this.islands[i], this.islands[i + 1], i % 2 ? -0.35 : 0.35, 0.34, 0.68);
+    }
+
+    /** Map: each world's colour behind it, then a soft evening sky; it scrolls with the islands. */
+    private paintMapSky(): void {
+        const all = this.vh + this.above;
+        const key = `${this.vh}|${Math.round(this.above)}`;
+        if (key !== this.skyFor) {
+            this.skyFor = key;
+            (this.scene.background as THREE.Texture | null)?.dispose?.();
+            const at = (page: number) => (this.above + page * this.vh) / all;
+            const sky = gradientTexture([...(this.above ? ([[0, '#ffd9d2'], [at(0) * 0.5, '#e3cdf0']] as [number, string][]) : []), ...WORLDS.map((w, i) => [at(0.94 - i * 0.175), w.theme.bg] as [number, string]).reverse()]);
+            sky.repeat.set(1, this.vh / all);
+            this.scene.background = sky;
+        }
+        (this.scene.background as THREE.Texture).offset.y = this.mapScroll / all;
+    }
+
+    /** Map: how far it can scroll up (px), and scrolling it there. */
+    get mapAbove(): number {
+        return this.above;
+    }
+    scrollMap(px: number): void {
+        if (this.mode !== 'map' || Math.abs(px - this.mapScroll) < 0.1) return;
+        this.mapScroll = Math.max(0, Math.min(this.above, px));
+        this.layout(this.vw, this.vh);
     }
 
     /** Map: where the courier stands for island i (on the path, just off its inner edge). */
@@ -729,7 +794,10 @@ export class MenuStage {
             const [top, bottom] = this.room;
             this.k = Math.min(Math.min(vw, 480) / 4.1, (bottom - top) / 4.3);
             fy = top + (bottom - top) * 0.55;
-        } else if (this.mode === 'map') this.placeMap();
+        } else if (this.mode === 'map') {
+            this.placeMap();
+            fy += this.mapScroll;
+        }
         else if (this.mode === 'arrive') this.placeArrival();
         else this.k = Math.min(vw, 480) / 4;
         const k = this.k;
@@ -776,7 +844,8 @@ export class MenuStage {
 
     /** Where island i sits on the page, and how wide it is (px). */
     islandAt(i: number): { x: number; y: number; d: number } {
-        return { ...this.toScreen(this.islands[i]), d: this.dioramas[i].root.scale.x * this.dioramas[i].R * 2 * this.k };
+        const root = this.dioramas[i]?.root ?? this.soon[i - this.dioramas.length];
+        return { ...this.toScreen(this.islands[i]), d: root.scale.x * MAP_R * 2 * this.k };
     }
 
     /** Page px of a world point (for DOM labels over islands). */

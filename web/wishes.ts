@@ -1,7 +1,8 @@
 /**
- * Wishes: each delivery spot dreams of the cats it wants: they peek over a letter bar beside it. The
- * bars ("bubbles" here) never take input (taps fall through to the board). Each finds the emptiest side of its
- * spot when the level opens, clear of obstacles and start spots, and stays there.
+ * Wishes: each delivery spot has a pop-out bubble with the cats it wants. It stands right above its
+ * spot and its tail ends in the middle of it. Bubbles never take input (taps fall through to the
+ * board) and keep their place for the whole level. When a start, another spot or an obstacle is
+ * right above, the bubble hangs below its spot instead, its tail pointing up, or leans to one side.
  */
 export interface Rect {
     x: number;
@@ -31,62 +32,66 @@ export function coverCost(r: Rect, avoid: Avoid[], tile: number): number {
 export interface WishSpot {
     /** The delivery spot's tile. */
     spot: Rect;
-    /** Bubble size. */
+    /** Bubble size, without its tail. */
     w: number;
     h: number;
+    /** How far the bubble's middle may move off its spot's middle with its tail still straight. */
+    reach: number;
 }
 
-/** Best place for every bubble inside `area`; tries every order so the last one isn't squeezed. */
-export function placeWishes(spots: WishSpot[], avoid: Avoid[], area: Rect): Rect[] {
-    let best: { cost: number; out: Rect[] } | null = null;
+export interface WishPlace {
+    r: Rect;
+    /** Hangs under its spot, tail on top. */
+    below: boolean;
+}
+
+/** How far a bubble leans over its own spot (part of a tile). */
+const TUCK = 0.07;
+/** What hanging below costs: above is the rule, below only to keep something in sight. */
+const BELOW = 0.7;
+/** What a slanted tail costs: only when there is no room above or below. */
+const SLANT = 1.2;
+
+/** Best place for every bubble; tries every order so the last one isn't squeezed. */
+export function placeWishes(spots: WishSpot[], avoid: Avoid[], area: Rect): WishPlace[] {
+    let best: { cost: number; out: WishPlace[] } | null = null;
     for (const order of orders(spots.length)) {
-        const out: Rect[] = [];
+        const out: WishPlace[] = [];
         const taken: Avoid[] = [];
         let cost = 0;
         for (const i of order) {
             const p = placeOne(spots[i], [...avoid, ...taken], area);
-            out[i] = p.r;
+            out[i] = p.at;
             cost += p.cost;
-            taken.push({ ...p.r, cost: 30 });
+            taken.push({ ...p.at.r, cost: 30 });
         }
         if (!best || cost < best.cost - 1e-6) best = { cost, out };
     }
     return best?.out ?? [];
 }
 
-function placeOne(s: WishSpot, avoid: Avoid[], area: Rect): { r: Rect; cost: number } {
+function placeOne(s: WishSpot, avoid: Avoid[], area: Rect): { at: WishPlace; cost: number } {
     const { spot } = s;
     const tile = spot.w * spot.h;
-    const cx = spot.x + spot.w / 2;
-    const cy = spot.y + spot.h / 2;
-    const score = (r: Rect): number => {
-        const gap = Math.hypot(r.x + r.w / 2 - cx, (r.y + r.h / 2 - cy) * (spot.w / spot.h)) / spot.w;
-        // above reads most naturally as a thought
-        return coverCost(r, avoid, tile) + gap * 0.45 + (r.y + r.h / 2 > cy ? 0.25 : 0);
-    };
-    let best: { r: Rect; cost: number } | null = null;
-    const nx = 14;
-    const ny = 18;
-    const rx = spot.w * 0.5 + s.w * 0.75;
-    const ry = spot.h * 0.5 + s.h * 1.3;
-    for (let i = 0; i <= nx; i++) {
-        for (let j = 0; j <= ny; j++) {
-            const x = cx + rx * ((i / nx) * 2 - 1) - s.w / 2;
-            const y = cy + ry * ((j / ny) * 2 - 1) - s.h / 2;
-            const r = {
-                x: Math.max(area.x, Math.min(area.x + area.w - s.w, x)),
-                y: Math.max(area.y, Math.min(area.y + area.h - s.h, y)),
-                w: s.w,
-                h: s.h,
-            };
-            // never over its own spot
-            if (overlap(r, { x: spot.x + spot.w * 0.08, y: spot.y - spot.h * 0.05, w: spot.w * 0.84, h: spot.h * 0.95 }) > 0) continue;
-            const cost = score(r);
-            if (!best || cost < best.cost) best = { r, cost };
+    // its own spot is under the tail on purpose
+    const others = avoid.filter((a) => Math.abs(a.x - spot.x) > 1 || Math.abs(a.y - spot.y) > 1);
+    let best: { at: WishPlace; cost: number } | null = null;
+    for (const below of [false, true]) {
+        const y = below ? spot.y + spot.h * (1 - TUCK) : spot.y + spot.h * TUCK - s.h;
+        for (let i = -16; i <= 16; i++) {
+            // the outer half of the steps reach over the neighbouring tile
+            const far = Math.abs(i) > 8;
+            const dx = Math.sign(i) * (far ? s.reach + (spot.w * (Math.abs(i) - 8)) / 8 : (s.reach * Math.abs(i)) / 8);
+            const x = spot.x + spot.w / 2 - s.w / 2 + dx;
+            const r = { x, y, w: s.w, h: s.h };
+            const off = Math.max(0, area.x - x) + Math.max(0, x + s.w - area.x - area.w);
+            // (the board makes room at the top, never at the bottom)
+            const low = Math.max(0, y + s.h - area.y - area.h);
+            const cost = coverCost(r, others, tile) + (Math.abs(dx) / spot.w) * 0.4 + off * 5 + low * 0.2 + (below ? BELOW : 0) + (far ? SLANT : 0);
+            if (!best || cost < best.cost - 1e-6) best = { at: { r, below }, cost };
         }
     }
-    if (!best) return { r: { x: area.x, y: area.y, w: s.w, h: s.h }, cost: 99 };
-    return best;
+    return best!;
 }
 
 function orders(n: number): number[][] {
@@ -98,4 +103,30 @@ function orders(n: number): number[][] {
     };
     go([], [...Array(n).keys()]);
     return out;
+}
+
+/**
+ * The bubble's two drawings: `back` (cream backing, behind the cats) and `front` (letter plate, over
+ * them). `tx` is where the tail ends, `tail` how far it reaches past the bubble, in bubble px.
+ */
+export function bubbleArt(w: number, h: number, bar: number, tx: number, tail: number, below: boolean): { back: string; front: string } {
+    const n = (v: number) => v.toFixed(1);
+    const pad = 2.5; // the backing is a little narrower than the plate
+    const plateY = h - bar;
+    const r = bar * 0.46;
+    const plate = `M${n(r)} ${n(plateY)}H${n(w - r)}a${n(r)} ${n(r)} 0 0 1 ${n(r)} ${n(r)}V${n(h - r)}a${n(r)} ${n(r)} 0 0 1 ${n(-r)} ${n(r)}H${n(r)}a${n(r)} ${n(r)} 0 0 1 ${n(-r)} ${n(-r)}V${n(plateY + r)}a${n(r)} ${n(r)} 0 0 1 ${n(r)} ${n(-r)}z`;
+    const R = Math.min(w / 2 - pad, plateY * 0.82);
+    const dome = `M${pad} ${n(plateY + bar / 2)}V${n(R)}a${n(R)} ${n(R)} 0 0 1 ${n(R)} ${n(-R)}H${n(w - pad - R)}a${n(R)} ${n(R)} 0 0 1 ${n(R)} ${n(R)}V${n(plateY + bar / 2)}z`;
+    const half = Math.min(bar * 0.34, w * 0.2);
+    const edge = below ? pad + R * 0.5 : r * 0.7;
+    const base = Math.max(edge + half, Math.min(w - edge - half, tx));
+    const from = below ? Math.min(R * 0.3, plateY * 0.3) : h - 2;
+    const tip = below ? -tail : h + tail;
+    const point = `M${n(base - half)} ${n(from)}L${n(tx)} ${n(tip)}L${n(base + half)} ${n(from)}z`;
+    const svg = (cls: string, body: string) => `<svg class="${cls}" width="${n(w)}" height="${n(h)}" aria-hidden="true">${body}</svg>`;
+    const shape = (cls: string, ...ds: string[]) => ds.map((d) => `<path class="rim" d="${d}"/>`).join('') + ds.map((d) => `<path class="${cls}" d="${d}"/>`).join('');
+    const edgeOf = (...ds: string[]) => `<g class="edge" transform="translate(0 3)">${ds.map((d) => `<path d="${d}"/>`).join('')}</g>`;
+    return below
+        ? { back: svg('wishBack', shape('cream', dome, point)), front: svg('wishPlate', edgeOf(plate) + shape('plum', plate)) }
+        : { back: svg('wishBack', shape('cream', dome)), front: svg('wishPlate', edgeOf(plate, point) + shape('plum', plate, point)) };
 }

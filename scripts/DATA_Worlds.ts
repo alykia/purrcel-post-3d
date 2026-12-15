@@ -262,6 +262,12 @@ export const WORLDS: WorldDef[] = [
     },
 ];
 
+/**
+ * Worlds still to be made: the map shows this many clouded islands with a "Coming soon" sign above
+ * the last world. When a world is ready, add it to WORLDS and lower this by one.
+ */
+export const COMING_SOON = 3;
+
 export function worldById(id: WorldId): WorldDef {
     return WORLDS.find((w) => w.id === id)!;
 }

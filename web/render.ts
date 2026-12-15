@@ -54,6 +54,8 @@ export interface ViewState {
     fails: Fail[] | null;
     /** The run failed and its result is showing: red alert. */
     alarm?: boolean;
+    /** Spots whose goal bubble hangs under them. */
+    bubbleBelow: ReadonlySet<string>;
     /** Seconds since the waiting cat at door i was tapped. */
     doorPoke: number[];
 }
@@ -145,20 +147,22 @@ export class BoardView {
     }
 
     /** Fit the board into the canvas' CSS size. */
-    layout(board: Board, cssW: number, cssH: number, bleed = 0, bleedTop = 0): void {
+    layout(board: Board, cssW: number, cssH: number, bleed = 0, bleedTop = 0, roomTop = 0): void {
         this.dpr = Math.min(3, window.devicePixelRatio || 1);
         this.cssW = cssW;
         this.cssH = cssH;
         this.canvas.width = Math.round(cssW * this.dpr);
         this.canvas.height = Math.round(cssH * this.dpr);
         // The frame is the same for every level on a given screen: the whole board area minus a
-        // fixed gutter. Only the number of tiles inside it changes from level to level.
+        // fixed gutter. Only the number of tiles inside it changes from level to level (and its top
+        // moves down a little when a goal in the top row needs room for its bubble).
         const gy = Math.round(Math.min(44, Math.max(24, (cssW - bleed * 2) * 0.075)));
         const g = gy + bleed;
         this.gutter = g;
-        this.gutterY = gy + bleedTop;
+        this.gutterY = gy + bleedTop + roomTop;
         const fw = cssW - g * 2;
-        const fh = cssH - bleedTop - gy - Math.round(gy * 0.75);
+        const top = bleedTop + gy + roomTop;
+        const fh = cssH - top - Math.round(gy * 0.75);
         let sx = fw / board.w;
         let sy = fh / board.h;
         // Tiles may stretch so the frame stays the same on every level; only past this (very short
@@ -170,7 +174,7 @@ export class BoardView {
         this.Sy = sy;
         this.S = Math.floor(Math.min(sx, sy));
         this.ox = Math.round(g + (fw - sx * board.w) / 2);
-        this.oy = Math.round(bleedTop + gy + (fh - sy * board.h) / 2);
+        this.oy = Math.round(top + (fh - sy * board.h) / 2);
     }
 
     cellCenter(x: number, y: number): { x: number; y: number } {
@@ -206,6 +210,8 @@ export class BoardView {
         this.slideTiles = new Set(st.placements.filter((p) => p.type === 'redirector').map((p) => `${p.x},${p.y}`));
         const S = this.S;
         const playing = st.mode !== 'edit';
+        // after a failed run the goal bubbles are back: each count moves to the other side of its spot
+        const badgeLow = (id: string) => !!st.alarm && !st.bubbleBelow.has(id);
         ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
         ctx.clearRect(0, 0, this.cssW, this.cssH);
         this.shake = Math.max(0, this.shake - dt * 30);
@@ -375,7 +381,7 @@ export class BoardView {
             if (st.sim && playing) {
                 const got = st.sim.events.filter((e) => e.type === 'deliver' && e.box === box.id && e.t <= st.runT).length;
                 const wrong = st.sim.events.some((e) => e.type === 'wrong' && e.box === box.id && e.t <= st.runT);
-                items.push({ depth: 3e6, draw: () => this.drawBoxBadge(c.x + S * 0.3, c.y - S * 0.42, got, look.wantCount, wrong) });
+                items.push({ depth: 3e6, draw: () => this.drawBoxBadge(c.x + S * 0.3, badgeLow(box.id) ? c.y + S * 0.64 : c.y - S * 0.42, got, look.wantCount, wrong) });
             }
         }
         items.sort((a, b) => a.depth - b.depth);
@@ -419,6 +425,8 @@ export class BoardView {
         this.curSim = st.sim;
         this.slideTiles = new Set(st.placements.filter((p) => p.type === 'redirector').map((p) => `${p.x},${p.y}`));
         const playing = st.mode !== 'edit';
+        // after a failed run the goal bubbles are back: each count moves to the other side of its spot
+        const badgeLow = (id: string) => !!st.alarm && !st.bubbleBelow.has(id);
         ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
         ctx.clearRect(0, 0, this.cssW, this.cssH);
         const gridTarget = playing ? 0 : st.preview || st.dragging ? 1.8 : 1;
@@ -518,7 +526,7 @@ export class BoardView {
                 const c = this.cellCenter(box.x, box.y);
                 const got = st.sim.events.filter((e) => e.type === 'deliver' && e.box === box.id && e.t <= st.runT).length;
                 const wrong = st.sim.events.some((e) => e.type === 'wrong' && e.box === box.id && e.t <= st.runT);
-                this.drawBoxBadge(c.x + S * 0.34, c.y - S * 0.6, got, box.wants.reduce((n, w) => n + w.count, 0), wrong);
+                this.drawBoxBadge(c.x + S * 0.34, badgeLow(box.id) ? c.y + S * 0.64 : c.y - S * 0.6, got, box.wants.reduce((n, w) => n + w.count, 0), wrong);
             }
         }
         if (st.fails && st.mode === 'result') {

@@ -137,7 +137,9 @@ A level is solved when every box got exactly what it asked for and no cat went i
   how many a level has (1 or 2 machines: 1 or 2 hints, 3 to 5: 3, more: 4) and what each one says. It
   looks for a way to finish the player's own build before using the reference solution. Used hints are
   saved, and come back only when the level is solved. `web/screens.ts` main menu, world map, level grids,
-  pause, settings, credits, a new world's arrival. `web/wishes.ts` where the goal cats and their letter bars go. `web/progress.ts` saves (and migration from the 2D prototype).
+  pause, settings, credits, a new world's arrival. The map's "Coming soon" islands: `COMING_SOON` in
+  `scripts/DATA_Worlds.ts` (add a finished world to `WORLDS`, then lower it by one). `web/wishes.ts` the goal bubbles: their shape, and
+  where they go (above their spot, tail in its middle; below or to the side only to keep something in sight). `web/progress.ts` saves (and migration from the 2D prototype).
 - `web/view3d/`: `scene.ts` the 3D board, `catRig.ts` the mochi cat (moods, poses, accessories),
   `fur.ts` the fluffy coat,
   `machines.ts` machines, `gear.ts` accessories, `dioramas.ts` menu and map islands,

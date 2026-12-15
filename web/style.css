@@ -978,7 +978,7 @@ body:not([data-screen='game']) #app {
     line-height: 1;
 }
 
-/* ---- what each delivery spot wants: its cats peek over a bar with their sizes ---- */
+/* ---- what each delivery spot wants: a small bubble above it, its cats popping out over their size letters ---- */
 #wishes {
     position: absolute;
     inset: 0;
@@ -993,13 +993,11 @@ body:not([data-screen='game']) #app {
 }
 
 /* a machine stands under this one (or is about to land there) */
-.wish.over,
-.wishDot.over {
+.wish.over {
     opacity: 0.42;
 }
 
-.wish.aimed,
-.wishDot.aimed {
+.wish.aimed {
     opacity: 0.6;
 }
 
@@ -1021,14 +1019,38 @@ body:not([data-screen='game']) #app {
     transition: opacity 0.15s;
 }
 
-.wishBar {
+/* the bubble: a cream backing behind the cats, the letter plate with its tail over them */
+.wish svg {
     position: absolute;
-    inset: auto 0 0;
+    inset: 0;
+    overflow: visible;
+}
+
+.wishPlate {
     z-index: 2;
-    height: var(--bar);
-    border-radius: calc(var(--bar) / 2);
-    background: linear-gradient(#53304b, #3d2236 55%);
-    box-shadow: 0 0 0 2.5px var(--rim, var(--c)), 0 5px 0 1px color-mix(in srgb, var(--rim, var(--c)) 62%, #2a1030), 0 8px 8px 1px rgba(40, 15, 35, 0.28);
+    filter: drop-shadow(0 3px 3px rgba(40, 15, 35, 0.3));
+}
+
+.wish .rim {
+    fill: none;
+    stroke: var(--rim, var(--c));
+    stroke-width: 5px;
+    stroke-linejoin: round;
+}
+
+.wish .edge path {
+    fill: color-mix(in srgb, var(--rim, var(--c)) 62%, #2a1030);
+    stroke: color-mix(in srgb, var(--rim, var(--c)) 62%, #2a1030);
+    stroke-width: 5px;
+    stroke-linejoin: round;
+}
+
+.wish .cream {
+    fill: #fff3df;
+}
+
+.wish .plum {
+    fill: #452a40;
 }
 
 .wish.bad {
@@ -1039,7 +1061,7 @@ body:not([data-screen='game']) #app {
     --rim: #3fcf6e;
 }
 
-/* no transform here: the bar slips in between each cat and its paws */
+/* no transform here: the plate slips in between each cat and its paws */
 .wishCats {
     display: flex;
     align-items: flex-end;
@@ -1091,32 +1113,19 @@ body:not([data-screen='game']) #app {
 
 .wish .tag {
     position: absolute;
-    left: 50%;
-    top: -11px;
+    left: -7px;
+    top: -5px;
     z-index: 5;
-    transform: translateX(-50%);
-    min-width: 21px;
-    padding: 0 6px;
+    min-width: 16px;
+    height: 16px;
     border-radius: 8px;
     background: var(--c);
     color: #fff;
-    font-size: 13px;
+    font-size: 11px;
     font-weight: 900;
-    line-height: 18px;
+    line-height: 16px;
     text-align: center;
-    box-shadow: 0 0 0 2px #fff;
-}
-
-.wishDot {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background: #fffdfb;
-    box-shadow: 0 0 0 1.5px rgba(138, 122, 144, 0.7), 0 2px 3px rgba(60, 30, 40, 0.2);
-    transition: opacity 0.15s;
+    box-shadow: 0 0 0 1.5px #fff;
 }
 
 /* ---- the machine being edited ---- */
@@ -2021,12 +2030,32 @@ body.won :is(#shelf, #bottom, #wishes, #board, #peek, #railMsg, #toolbar, #btnBi
 }
 
 /* ---- world map: the whole journey, and a card about the chosen world ---- */
+#mapScroll {
+    position: absolute;
+    inset: 0;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+}
+
+#mapScroll::-webkit-scrollbar {
+    display: none;
+}
+
+/* the labels stay on the page and are moved together with the 3D islands */
+#mapPage {
+    position: sticky;
+    top: 0;
+    overflow: hidden;
+}
+
 #mapLabels {
     position: absolute;
     inset: 0;
 }
 
 #mapScreen .screenHead {
+    z-index: 2;
     max-width: 480px;
 }
 
@@ -2054,6 +2083,30 @@ body.won :is(#shelf, #bottom, #wishes, #board, #peek, #railMsg, #toolbar, #btnBi
 .island > i svg {
     width: 23px;
     height: 23px;
+}
+
+.soonSign {
+    position: absolute;
+    left: 50%;
+    top: 78%;
+    translate: -50% -50%;
+    padding: 4px 10px 5px;
+    border-radius: 99px;
+    background: #fffaf0;
+    color: #6b5aa8;
+    box-shadow: 0 3px 0 #cfc5ea, inset 0 0 0 2px #e6def7;
+    font-size: clamp(12.5px, 3.7vw, 15px);
+    font-weight: 900;
+    line-height: 1.1;
+    white-space: nowrap;
+}
+
+.island.flat .soonSign {
+    position: static;
+    translate: none;
+    padding: 0;
+    background: none;
+    box-shadow: none;
 }
 
 .island > .doneBadge {
