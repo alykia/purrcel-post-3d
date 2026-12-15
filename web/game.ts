@@ -2,15 +2,22 @@
  * Game: the level loop (edit -> run -> result), input (drag & drop, tap to place, select,
  * rotate, recolour, remove, undo, reset), the HUD and playback effects / sounds.
  */
-import { CatAttrs, CatColor, COLORS, COLOR_LABEL, describeCat, SIZES } from '../scripts/DATA_Cats';
-import { COMPONENTS, ComponentType, Placement, TIMING } from '../scripts/DATA_Components';
+import { CatAttrs, CatColor, COLOR_LABEL, describeCat, SIZES } from '../scripts/DATA_Cats';
+import { COMPONENTS, ComponentType, isConfigurable, Placement, TIMING } from '../scripts/DATA_Components';
 import { LevelDef, TrayItem } from '../scripts/DATA_Levels';
-import { CAMPAIGN } from '../scripts/DATA_Campaign';
-import { CAMPAIGN_LENGTH, endlessLevel } from '../scripts/GEN_Endless';
-import GenWorker from './genWorker?worker&inline';
+import { CAMPAIGN_SIZE, WORLD_LEVELS, WORLD_START } from '../scripts/DATA_WorldLevels';
+import { machineName, WorldDef, WORLDS } from '../scripts/DATA_Worlds';
+import { View3D } from './view3d/scene';
+import { loadModel, onModelLoaded } from './view3d/assets';
+import { MenuStage } from './view3d/dioramas';
+import { blit, Thumbs } from './view3d/thumbs';
+import { Progress, worldFor } from './progress';
+import { applyTheme, Screens } from './screens';
+import { Music } from './music';
+import { CLASSIC_COLORS, FORM_LABEL, SPOOKY_FORMS, CatForm } from '../scripts/DATA_Cats';
 import { FAIL_MESSAGES, SUCCESS_MESSAGES, SUCCESS_SUBTITLES } from '../scripts/DATA_Messages';
 import { Board } from '../scripts/SIM_Board';
-import { SimEvent, SimResult, simulate } from '../scripts/SIM_Run';
+import { Mood, SimEvent, SimResult, simulate } from '../scripts/SIM_Run';
 import { Dir, hash, opposite, rotCW } from '../scripts/SIM_Types';
 import { Sfx } from './audio';
 import { generateLevel, TEMPLATES, TemplateId, Tier } from '../scripts/GEN_Generator';
@@ -23,7 +30,6 @@ import { BoardView, Mode, Preview } from './render';
 
 /** Seconds per tick at 1x speed (one tile of walking). */
 const TICK_SECONDS = 0.5;
-const SAVE_KEY = 'purrcel-post.v2';
 
 /** Icons drawn inside the paw's big pad (viewBox of the paw SVG). */
 const PAW_ICONS = {
@@ -36,6 +42,7 @@ interface Piece {
     type: ComponentType;
     dir: Dir;
     color?: CatColor;
+    form?: CatForm;
     pair?: number;
 }
 
@@ -57,10 +64,14 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 export class Game {
     private sfx = new Sfx();
     private view: BoardView;
-    /** Current level number (1-50 campaign, 51+ endless). */
+    /** Current level number (1-170, counted across the worlds). */
     private levelNo = 1;
-    /** Endless levels already generated (saved, so they never change). */
-    private gen = new Map<number, LevelDef>();
+    readonly prog = new Progress();
+    private world: WorldDef = WORLDS[0];
+    readonly music = new Music();
+    private screens!: Screens;
+    private stage: MenuStage | null = null;
+    private thumbs: Thumbs | null = null;
     /** Hint progress on this level: which reference piece and how far the hints went. */
     private hint: { key: string; step: number } | null = null;
     private hintGhost: Placement | null = null;
@@ -85,8 +96,7 @@ export class Game {
     private time = 0;
     private doorPoke: number[] = [];
     private attempts = 0;
-    private done = new Set<number>();
-    private unlockAll = new URLSearchParams(location.search).has('all');
+    private done = this.prog.done;
     private memory = new Map<number, Placement[]>();
     private resultShownAt = 0;
 
@@ -97,17 +107,71 @@ export class Game {
 
     constructor() {
         this.view = new BoardView(this.canvas);
-        this.loadProgress();
+        try {
+            this.view.three = new View3D($<HTMLCanvasElement>('scene3d'));
+        } catch (err) {
+            console.warn('3D unavailable, using the 2D board', err);
+            this.view.three = null;
+        }
+        void loadModel('mochi-cat');
+        void loadModel('slide-v2');
+        void loadModel('workshop-kit').then(() => {
+            // then the other finished world kits, quietly, for the map islands, icons and accessories
+            const later = () => KITS_READY.forEach((k, i) => setTimeout(() => void loadModel(`${k}-kit`), 400 * i));
+            if ('requestIdleCallback' in window) (window as unknown as { requestIdleCallback: (f: () => void) => void }).requestIdleCallback(later);
+            else setTimeout(later, 800);
+        });
+        if (this.view.three) {
+            this.stage = new MenuStage(this.view.three.renderer);
+            try {
+                this.thumbs = new Thumbs();
+            } catch {
+                this.thumbs = null;
+            }
+        }
+        this.screens = new Screens({
+            prog: this.prog,
+            sfx: this.sfx,
+            music: this.music,
+            stage: this.stage,
+            playLevel: (n) => this.playLevel(n),
+            applySettings: () => this.applySettings(),
+            leaveLevel: () => this.leaveLevel(),
+            restartLevel: () => this.loadLevel(this.levelNo),
+            currentLevel: () => this.levelNo,
+        });
+        this.applySettings();
         this.buildStaticUi();
         this.bindInput();
-        this.loadLevel(this.continueLevel());
+        this.loadLevel(this.prog.continueLevel());
         if (this.dev) this.buildDevPanel();
+        const q = new URLSearchParams(location.search);
+        if (q.has('level')) this.playLevel(Number(q.get('level')) || 1);
+        else if (this.dev) this.playLevel(this.prog.continueLevel());
+        else this.screens.showMenu();
+        onModelLoaded(() => {
+            // a model just arrived: rebuild the menu scene / thumbnails with it
+            this.thumbs?.invalidate();
+            if (this.level) {
+                this.buildOrder();
+                this.buildTray();
+                this.refreshUi();
+            }
+            if (this.screens.screen === 'menu') this.stage?.showMenu();
+            else if (this.screens.screen === 'map') this.screens.showMap();
+            else if (this.screens.screen === 'world') this.screens.layout();
+        });
         new ResizeObserver(() => this.relayout()).observe(this.wrap);
         let last = performance.now();
+        let clock = 0;
         const frame = (now: number) => {
             const dt = Math.min(0.05, (now - last) / 1000);
+            this.view.three?.watchSpeed(now - last);
             last = now;
-            this.update(dt);
+            clock += dt;
+            // the menu card really pauses: the picture stays, time stands still
+            if (this.screens.screen === 'game') this.update(this.screens.paused ? 0 : dt);
+            else this.screens.render(clock, dt);
             requestAnimationFrame(frame);
         };
         requestAnimationFrame(frame);
@@ -115,69 +179,66 @@ export class Game {
 
     // ------------------------------------------------------------------ levels
 
-    /** The level for a number: campaign data, or a saved / freshly generated endless level. */
-    private levelDef(n: number): LevelDef {
-        if (n <= CAMPAIGN_LENGTH) return CAMPAIGN[n - 1];
-        let lv = this.gen.get(n);
-        if (!lv) {
-            lv = endlessLevel(n).level;
-            this.gen.set(n, lv);
-            this.saveProgress();
-        }
-        return lv;
+    /** Open level n on the game screen. */
+    private playLevel(n: number): void {
+        if (!this.prog.levelUnlocked(n)) n = this.prog.continueLevel();
+        this.prog.last = n;
+        this.prog.save();
+        this.screens.showGame();
+        this.loadLevel(n);
     }
 
-    /** First level not finished yet (what Continue opens). */
-    private continueLevel(): number {
-        for (let n = 1; n <= CAMPAIGN_LENGTH; n++) if (!this.done.has(n)) return n;
-        let n = CAMPAIGN_LENGTH + 1;
-        while (this.done.has(n)) n++;
-        return n;
+    /** Back to the menus (placements on this level are kept in memory). */
+    private leaveLevel(): void {
+        if (this.mode !== 'edit') this.backToEdit();
+        this.hideModals();
+        this.hideTip();
+        this.selected = null;
+        this.refreshUi();
     }
 
-    /** Generate the next endless level while the player is busy, so Next is instant. */
-    /** Background generator (endless levels); null if workers are unavailable. */
-    private worker: Worker | null | undefined;
-    private pending = new Set<number>();
+    /** A tiny haptic tap (phones that support it; off with reduced effects or muted sound). */
+    private buzz(p: number | number[]): void {
+        if (this.prog.settings.effects !== 'full' || this.prog.settings.sfx <= 0) return;
+        try {
+            navigator.vibrate?.(p);
+        } catch {
+            /* not supported */
+        }
+    }
 
-    /** Prepare endless level n in the background, so it is ready when the player gets there. */
-    private pregenerate(n: number): void {
-        if (n <= CAMPAIGN_LENGTH || this.gen.has(n) || this.pending.has(n)) return;
-        if (this.worker === undefined) {
-            try {
-                this.worker = new GenWorker();
-                this.worker.onmessage = (e: MessageEvent<{ n: number; level: LevelDef }>) => {
-                    this.pending.delete(e.data.n);
-                    if (!this.gen.has(e.data.n)) {
-                        this.gen.set(e.data.n, e.data.level);
-                        this.saveProgress();
-                    }
-                };
-                this.worker.onerror = () => {
-                    this.worker = null;
-                    this.pending.clear();
-                };
-            } catch {
-                this.worker = null;
-            }
-        }
-        if (this.worker) {
-            this.pending.add(n);
-            this.worker.postMessage(n);
-            return;
-        }
-        // No worker: generate in an idle moment instead (same result, may take a moment).
-        const idle = (window as unknown as { requestIdleCallback?: (f: () => void) => void }).requestIdleCallback ?? ((f: () => void) => setTimeout(f, 600));
-        idle(() => this.levelDef(n));
+    private applySettings(): void {
+        const s = this.prog.settings;
+        this.sfx.setVolume(s.sfx);
+        this.music.setVolume(s.music);
+        this.view.fx.reduced = s.effects === 'reduced';
+        this.view.reducedMotion = s.effects === 'reduced';
+        if (this.view.three) this.view.three.reducedMotion = s.effects === 'reduced';
+        this.updateSoundIcon();
+    }
+
+    /** "World 2 · Level 3". */
+    private levelLabel(n: number): string {
+        const w = worldFor(n);
+        return `World ${w.number} · Level ${n - WORLD_START[w.id] + 1}`;
     }
 
     private loadLevel(n: number, def?: LevelDef): void {
         this.levelNo = n;
-        this.level = def ?? this.levelDef(n);
+        this.level = def ?? WORLD_LEVELS[n - 1];
         this.hint = null;
         this.hintGhost = null;
         this.hideTip();
         this.board = new Board(this.level);
+        const world = worldFor(n);
+        this.world = world;
+        applyTheme(world);
+        this.music.play(world.id);
+        if (this.view.three) {
+            void loadModel(`${world.id}-kit`);
+            this.view.three.setWorld(world);
+            this.view.three.setBoard(this.board);
+        }
         const fixed = (this.level.fixed ?? []).map((p) => ({ ...p, fixed: true }));
         const mine = (this.memory.get(this.level.id) ?? []).map((p) => ({ ...p }));
         this.placements = [...fixed, ...mine];
@@ -189,31 +250,34 @@ export class Game {
         this.attempts = 0;
         this.doorPoke = this.board.doors.map(() => 99);
         this.view.fx.clear();
-        $('levelNum').textContent = n <= CAMPAIGN_LENGTH ? `Level ${n} of ${CAMPAIGN_LENGTH}` : `Level ${n} · Endless`;
-        const nameEl = $('levelName');
-        nameEl.textContent = this.level.name;
-        // shrink long names onto one line so the header (and the board) never changes height
-        nameEl.style.fontSize = '';
-        requestAnimationFrame(() => {
-            let fs = parseFloat(getComputedStyle(nameEl).fontSize);
-            while (nameEl.scrollWidth > nameEl.parentElement!.clientWidth && fs > 13) {
-                fs -= 1;
-                nameEl.style.fontSize = `${fs}px`;
-            }
-        });
+        $('levelNum').textContent = this.levelLabel(n);
+        $('levelName').textContent = this.level.name;
         $('hint').textContent = this.level.hint;
         this.buildOrder();
         this.buildTray();
         this.hideModals();
         this.relayout();
         this.refreshUi();
-        if (this.done.has(CAMPAIGN_LENGTH)) this.pregenerate(n + 1);
     }
 
     /** Where the canvas sits relative to the board area (it bleeds out a little). */
     private canvasOff = { x: 0, y: 0 };
 
+    /** Shrink long names onto one line so the header (and the board) never changes height. */
+    private fitTitle(): void {
+        const el = $('levelName');
+        el.style.fontSize = '';
+        requestAnimationFrame(() => {
+            let fs = parseFloat(getComputedStyle(el).fontSize);
+            while (el.scrollWidth > el.parentElement!.clientWidth && fs > 12) {
+                fs -= 1;
+                el.style.fontSize = `${fs}px`;
+            }
+        });
+    }
+
     private relayout(): void {
+        this.fitTitle();
         const r = this.wrap.getBoundingClientRect();
         // The canvas bleeds into the page's side padding so cats at the doors are never cut off.
         // It also reaches up over the hint line, so tall cats waiting at a top door keep their ears.
@@ -225,41 +289,23 @@ export class Game {
         this.canvas.style.width = `${r.width + bleed * 2}px`;
         this.canvas.style.height = `${r.height + bleedTop}px`;
         this.view.layout(this.board, r.width + bleed * 2, r.height + bleedTop, bleed, bleedTop);
+        const cr = this.canvas.getBoundingClientRect();
+        this.view.pageX = cr.left;
+        this.view.pageY = cr.top;
+        this.view.three?.layout(window.innerWidth, window.innerHeight, { ox: cr.left + this.view.ox, oy: cr.top + this.view.oy, Sx: this.view.Sx, Sy: this.view.Sy });
         this.placeToolbar();
     }
 
-    private isUnlocked(n: number): boolean {
-        if (this.unlockAll || n === 1 || this.done.has(n) || this.done.has(n - 1)) return true;
-        return false;
-    }
-
-    /** Save: finished level numbers + every generated endless level (definition + seed). */
-    private loadProgress(): void {
-        try {
-            const raw = localStorage.getItem(SAVE_KEY);
-            if (!raw) return;
-            const data = JSON.parse(raw) as { done?: number[]; gen?: Record<string, LevelDef> };
-            for (const id of data.done ?? []) this.done.add(id);
-            for (const [k, lv] of Object.entries(data.gen ?? {})) this.gen.set(Number(k), lv);
-        } catch {
-            /* private mode etc. */
-        }
-    }
-
+    /** Save finished levels and settings. */
     private saveProgress(): void {
-        try {
-            localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 2, done: [...this.done], gen: Object.fromEntries(this.gen) }));
-        } catch {
-            /* ignore */
-        }
+        this.prog.save();
     }
 
     // ------------------------------------------------------------------ static UI
 
     private buildStaticUi(): void {
-        $('btnLevels').innerHTML = ICONS.menu;
+        $('btnLevels').innerHTML = `${ICONS.burger}<small>Menu</small>`;
         $('btnHint').innerHTML = ICONS.bulb;
-        $('btnCloseLevels').innerHTML = ICONS.close;
         $('btnUndo').querySelector('span')!.innerHTML = ICONS.undo;
         $('btnReset').querySelector('span')!.innerHTML = ICONS.reset;
         document.querySelectorAll('.stamps i').forEach((i) => (i.innerHTML = ICONS.paw));
@@ -270,7 +316,8 @@ export class Game {
         $('btnSound').innerHTML = this.sfx.muted ? ICONS.soundOff : ICONS.soundOn;
     }
 
-    private buildOrder(): void {
+    /** The order card. `shrink` is how many sizes to step down so everything fits (see the end). */
+    private buildOrder(shrink = 0): void {
         const el = $('order');
         el.innerHTML = '';
         const inCol = document.createElement('div');
@@ -293,9 +340,17 @@ export class Game {
             }
         });
         const figures = incoming.length + this.board.boxes.reduce((n, b) => n + b.wants.length, 0);
-        const compact = figures > 4;
+        // sizes 0-1: roomy; 2-3: small captions; 4: no captions, a size badge on each cat instead
+        const sizes = [52, 46, 38, 32, 34, 28];
+        const step = Math.min(sizes.length - 1, (figures <= 3 ? 0 : figures <= 4 ? 1 : 2) + shrink);
+        const compact = step >= 2;
+        const mini = step >= 4;
+        el.classList.toggle('wide', step === 0);
+        el.classList.toggle('mini', mini);
+        const caption = (c: { size: CatAttrs['size'] }, n: number, text: string): string => `${n > 1 ? `<b>${n}×</b> ` : ''}${mini ? c.size[0].toUpperCase() : text}`;
         el.classList.toggle('compact', compact);
-        const px = compact ? 32 : 46;
+        // the order is the goal: show the cats as big as the card allows
+        const px = sizes[step];
         for (const { c, n, spot } of incoming) {
             const fig = document.createElement('figure');
             fig.style.setProperty('--px', `${px}px`);
@@ -305,11 +360,11 @@ export class Game {
                 tag.className = `startTag${d.isPad ? ' pad' : ''}`;
                 tag.style.setProperty('--c', d.isPad ? PAD_COLORS[spot % PAD_COLORS.length] : '#ffcf8a');
                 tag.title = d.isPad ? 'starts on a cushion' : 'comes in through a door';
-                fig.appendChild(tag);
-            }
-            fig.appendChild(catPreviewCanvas(c, px));
+                fig.append(this.catIcon(c, px), tag);
+            } else fig.appendChild(this.catIcon(c, px));
+            fig.title = describeCat(c);
             const cap = document.createElement('figcaption');
-            cap.innerHTML = `${n > 1 ? `<b>${n}×</b> ` : ''}${describeCat(c)}`;
+            cap.innerHTML = caption(c, n, describeCat(c));
             fig.appendChild(cap);
             inCats.appendChild(fig);
         }
@@ -334,9 +389,10 @@ export class Game {
             card.appendChild(tag);
             for (const w of b.wants) {
                 const fig = document.createElement('figure');
-                fig.appendChild(catPreviewCanvas({ color: w.color, size: w.size, fluffy: w.fluffy }, px, 'happy'));
+                fig.appendChild(this.catIcon({ color: w.color, size: w.size, fluffy: w.fluffy, form: w.form, gear: w.gear }, px, 'happy'));
                 const cap = document.createElement('figcaption');
-                cap.innerHTML = `${w.count > 1 ? `<b>${w.count}×</b> ` : ''}${describeCat(w)}`;
+                cap.innerHTML = caption(w, w.count, describeCat(w));
+                fig.title = describeCat(w);
                 fig.appendChild(cap);
                 card.appendChild(fig);
             }
@@ -346,6 +402,9 @@ export class Game {
             boxes.appendChild(card);
         }
         el.appendChild(boxes);
+        const tooTall = [...el.querySelectorAll('figure')].some((f) => f.offsetHeight > el.clientHeight - 14);
+        const over = tooTall || boxes.scrollWidth > boxes.clientWidth + 1 || el.scrollWidth > el.clientWidth + 1;
+        if (over && step < sizes.length - 1) this.buildOrder(shrink + 1);
     }
 
     private buildTray(): void {
@@ -362,14 +421,15 @@ export class Game {
             b.className = 'trayCard';
             b.dataset.item = String(this.level.tray.indexOf(item));
             b.style.setProperty('--accent', def.accent);
+            const label = machineName(this.world, item.type, def.name);
             b.title = def.blurb;
-            b.setAttribute('aria-label', `${def.name}: ${def.blurb}`);
+            b.setAttribute('aria-label', `${label}: ${def.blurb}`);
             const icon = document.createElement('canvas');
             this.paintMachineIcon(icon, this.pieceFor(item), 42);
             b.appendChild(icon);
             const name = document.createElement('span');
             name.className = 'name';
-            name.textContent = def.name;
+            name.textContent = label;
             b.appendChild(name);
             const count = document.createElement('span');
             count.className = 'count';
@@ -385,6 +445,11 @@ export class Game {
         c.height = Math.round(px * dpr);
         c.style.width = `${px}px`;
         c.style.height = `${px}px`;
+        const shot = this.thumbs?.machine(piece, this.world, this.world.theme.accent);
+        if (shot) {
+            blit(c, shot, px);
+            return;
+        }
         const ctx = c.getContext('2d')!;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, px, px);
@@ -392,12 +457,21 @@ export class Game {
         drawMachine(ctx, px / 2, px / 2 + px * 0.08, S, { type: piece.type, dir: piece.dir, color: piece.color, t: 0.3, pair: piece.pair });
     }
 
+    /** A cat icon: a render of the real 3D cat once it has loaded, else the 2D drawing. */
+    private catIcon(a: CatAttrs, px: number, mood: Mood | null = null): HTMLCanvasElement {
+        const shot = this.thumbs?.cat(a, mood);
+        if (!shot) return catPreviewCanvas(a, px, mood);
+        const c = document.createElement('canvas');
+        blit(c, shot, px);
+        return c;
+    }
+
     /** A fresh piece as it comes out of a tray slot. */
     private pieceFor(item: TrayItem): Piece {
-        const def = COMPONENTS[item.type];
         return {
             type: item.type,
-            dir: item.dir ?? (def.rotations ? 1 : 0),
+            // fresh pieces face right (east): a Slide pointing down at the paw button read as "press here"
+            dir: item.dir ?? 0,
             color: undefined, // Paint Booths start unset: the player picks the colour
             pair: item.type === 'teleporter' ? item.pair ?? 0 : undefined,
         };
@@ -482,15 +556,29 @@ export class Game {
         if (def.rotations) btn(ICONS.rotate, 'Rotate (R)', () => this.rotate(p));
         if (def.rotations === 4) btn(ICONS.flip, 'Flip (F)', () => this.flip(p));
         if (def.colorable) {
-            // The palette: every colour, the chosen one ticked. Nothing is pre-picked or suggested.
+            // The palette: this world's colours, the chosen one ticked. Nothing is pre-picked or suggested.
             const pal = document.createElement('div');
             pal.className = 'palette';
             if (!p.color) pal.classList.add('unset');
-            for (const c of COLORS) {
+            for (const c of this.paintColors()) {
                 const b = btn(p.color === c ? ICONS.check : '', `Paint ${COLOR_LABEL[c].toLowerCase()}`, () => this.setColor(p, c), `swatch sw-${c}`);
                 b.style.setProperty('--sw', PAINT_SWATCH[c]);
                 b.classList.toggle('on', p.color === c);
                 b.setAttribute('aria-pressed', String(p.color === c));
+                pal.appendChild(b);
+            }
+            tb.appendChild(pal);
+        }
+        if (def.formable) {
+            // Spell picker: vampire / ghost / skeleton, nothing chosen until the player taps one.
+            const pal = document.createElement('div');
+            pal.className = 'palette spells';
+            if (!p.form) pal.classList.add('unset');
+            for (const f of SPOOKY_FORMS) {
+                const b = btn(p.form === f ? ICONS.check : `<i class="spellFace">${SPELL_FACE[f]}</i>`, `Make a ${FORM_LABEL[f].toLowerCase()} cat`, () => this.setForm(p, f), `swatch spell sp-${f}`);
+                b.style.setProperty('--sw', SPELL_HEX[f]);
+                b.classList.toggle('on', p.form === f);
+                b.setAttribute('aria-pressed', String(p.form === f));
                 pal.appendChild(b);
             }
             tb.appendChild(pal);
@@ -543,10 +631,12 @@ export class Game {
     private placeNew(piece: Piece, x: number, y: number): void {
         this.snapshot();
         const p: Placement = { type: piece.type, x, y, dir: piece.dir, color: piece.color };
+        if (piece.form) p.form = piece.form;
         if (piece.pair !== undefined) p.pair = piece.pair;
         this.placements.push(p);
         this.selected = p;
         this.sfx.place();
+        this.buzz(8);
         const c = this.view.cellCenter(x, y);
         this.view.fx.dust(c.x, c.y + this.view.S * 0.3, this.view.S);
         if (this.armed && this.remaining(this.armed) <= 0) this.armed = null;
@@ -556,6 +646,27 @@ export class Game {
             this.paintTipShown = true;
             this.showTip('Pick a colour for your kitty!');
         }
+        if (p.type === 'converter' && !p.form && !this.spellTipShown && !this.level.hint?.toLowerCase().includes('pick')) {
+            this.spellTipShown = true;
+            this.showTip('Tap the brew and pick a spell!');
+        }
+    }
+
+    private spellTipShown = false;
+
+    /** Colours the Paint Booth offers on this level (the world's palette). */
+    private paintColors(): CatColor[] {
+        return this.level.palette ?? this.world.palette ?? CLASSIC_COLORS;
+    }
+
+    private setForm(p: Placement, f: CatForm): void {
+        if (p.form === f) return;
+        this.snapshot();
+        p.form = f;
+        this.sfx.form(f);
+        const cc = this.view.cellCenter(p.x, p.y);
+        this.view.fx.puff(cc.x, cc.y - this.view.S * 0.2, SPELL_HEX[f], this.view.S, 6);
+        this.changed();
     }
 
     /** The "pick a colour" tip shows once per game session. */
@@ -591,8 +702,14 @@ export class Game {
     }
 
     private cycleColor(p: Placement): void {
-        const i = p.color ? COLORS.indexOf(p.color) : -1;
-        this.setColor(p, COLORS[(i + 1) % COLORS.length]);
+        if (COMPONENTS[p.type].formable) {
+            const i = p.form ? SPOOKY_FORMS.indexOf(p.form) : -1;
+            this.setForm(p, SPOOKY_FORMS[(i + 1) % SPOOKY_FORMS.length]);
+            return;
+        }
+        const cols = this.paintColors();
+        const i = p.color ? cols.indexOf(p.color) : -1;
+        this.setColor(p, cols[(i + 1) % cols.length]);
     }
 
     private removePlacement(p: Placement): void {
@@ -660,10 +777,6 @@ export class Game {
             e.stopPropagation();
             this.showSolution();
         });
-        $('btnContinue').addEventListener('click', () => {
-            this.sfx.tap();
-            this.loadLevel(this.continueLevel());
-        });
         $('btnUndo').addEventListener('click', () => this.undo());
         $('btnReset').addEventListener('click', () => this.resetBoard());
         $('btnSpeed').addEventListener('click', () => {
@@ -678,11 +791,25 @@ export class Game {
             this.sfx.tap();
         });
         $('btnRetry').addEventListener('click', () => this.backToEdit());
-        $('btnLevels').addEventListener('click', () => this.openLevels());
-        $('btnCloseLevels').addEventListener('click', () => this.hideModals());
+        $('btnLevels').addEventListener('click', () => {
+            this.sfx.tap();
+            this.screens.openPause(`${this.levelLabel(this.levelNo)}: ${this.level.name}`);
+        });
+        $('btnWinMap').addEventListener('click', () => {
+            this.sfx.tap();
+            this.leaveLevel();
+            this.screens.showWorld(worldFor(this.levelNo));
+        });
         $('btnNext').addEventListener('click', () => {
             this.sfx.tap();
-            this.loadLevel(this.levelNo + 1);
+            const n = this.levelNo + 1;
+            // the end of a world goes back to the map (the next world opens there)
+            if (n > CAMPAIGN_SIZE || worldFor(n) !== worldFor(this.levelNo)) {
+                this.leaveLevel();
+                this.screens.showMap();
+                return;
+            }
+            this.playLevel(n);
         });
         $('btnReplay').addEventListener('click', () => {
             this.sfx.tap();
@@ -699,6 +826,13 @@ export class Game {
     }
 
     private onKey(e: KeyboardEvent): void {
+        // menus and open cards: only Escape (one step back); the game shortcuts are for the board
+        if (this.screens.screen !== 'game' || document.querySelector('.modal.fixed:not(.hidden)')) {
+            if (e.key !== 'Escape') return;
+            if (!$('pause').classList.contains('hidden')) $('btnResume').click();
+            else this.screens.back();
+            return;
+        }
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
             this.undo();
             e.preventDefault();
@@ -713,6 +847,7 @@ export class Game {
             return;
         }
         if (e.key === 'Escape') {
+            if (this.mode === 'edit' && !this.selected && !this.armed) return this.screens.back();
             if (this.mode !== 'edit') this.backToEdit();
             this.selected = null;
             this.armed = null;
@@ -722,7 +857,7 @@ export class Game {
         if (this.mode !== 'edit' || !this.selected) return;
         if (e.key === 'r' || e.key === 'R') this.rotate(this.selected);
         if (e.key === 'f' || e.key === 'F') this.flip(this.selected);
-        if (e.key === 'c' || e.key === 'C') if (COMPONENTS[this.selected.type].colorable) this.cycleColor(this.selected);
+        if (e.key === 'c' || e.key === 'C') if (isConfigurable(this.selected.type)) this.cycleColor(this.selected);
         if (e.key === 'Delete' || e.key === 'Backspace') this.removePlacement(this.selected);
     }
 
@@ -890,7 +1025,7 @@ export class Game {
         // A tap.
         if (d.from) {
             if (this.selected === d.from) {
-                if (COMPONENTS[d.from.type].colorable) this.cycleColor(d.from);
+                if (isConfigurable(d.from.type)) this.cycleColor(d.from);
                 else if (COMPONENTS[d.from.type].rotations) this.rotate(d.from);
             } else {
                 this.selected = d.from;
@@ -955,27 +1090,36 @@ export class Game {
         const S = this.view.S;
         if (sim.outcome.success) {
             this.sfx.jingle();
+            this.buzz([20, 60, 20, 60, 40]);
             for (const b of this.board.boxes) {
                 const c = this.view.cellCenter(b.x, b.y);
                 this.view.fx.confetti(c.x, c.y - S * 0.3, S, 50);
             }
-            const firstFinale = this.levelNo === CAMPAIGN_LENGTH && !this.done.has(CAMPAIGN_LENGTH);
+            const wasWorldDone = this.prog.worldDone(this.world);
             this.done.add(this.levelNo);
-            if (this.done.has(CAMPAIGN_LENGTH)) this.pregenerate(this.levelNo + 1);
+            const worldJustDone = !wasWorldDone && this.prog.worldDone(this.world);
             this.saveProgress();
             const h = hash(this.level.id * 31 + this.attempts);
             $('winTitle').textContent = SUCCESS_MESSAGES[h % SUCCESS_MESSAGES.length];
             $('winSub').textContent = SUCCESS_SUBTITLES[(h >>> 3) % SUCCESS_SUBTITLES.length];
-            if (this.levelNo === CAMPAIGN_LENGTH) {
-                $('winTitle').textContent = firstFinale ? 'Campaign complete!' : 'Parade delivered!';
-                $('winSub').textContent = "The cats aren't done with you yet. Endless mode unlocked!";
+            const themed = WIN_LINES[this.world.dest];
+            if (themed) {
+                $('winTitle').textContent = themed[0][h % themed[0].length];
+                $('winSub').textContent = themed[1][(h >>> 3) % themed[1].length];
             }
-            $('win').classList.toggle('finale', this.levelNo === CAMPAIGN_LENGTH);
-            $('btnNext').textContent = this.levelNo === CAMPAIGN_LENGTH ? 'Endless mode' : 'Next level';
-            this.pregenerate(this.levelNo + 1);
+            const last = this.levelNo === CAMPAIGN_SIZE;
+            $('win').classList.toggle('finale', last);
+            $('btnNext').textContent = last ? 'World map' : 'Next level';
             setTimeout(() => {
                 if (this.mode === 'result' && this.sim === sim) {
-                    $('win').classList.remove('hidden');
+                    if (worldJustDone) {
+                        // the whole world is delivered: the big celebration (next world opens on the map)
+                        for (let i = 0; i < 4; i++) setTimeout(() => this.view.fx.confetti(this.canvas.clientWidth * (0.2 + 0.2 * i), this.canvas.clientHeight * 0.3, this.view.S, 40), i * 180);
+                        this.screens.worldComplete(this.world);
+                    } else {
+                        $('win').classList.remove('hidden');
+                        this.liftBoard();
+                    }
                     this.sfx.meow(1, 'happy');
                 }
             }, 1700); // let the happy cats in their boxes be admired first
@@ -1084,6 +1228,7 @@ export class Game {
                 break;
             case 'bop':
                 this.sfx.bop();
+                this.buzz(18);
                 v.shake = 6;
                 v.fx.stars(c.x, c.y - S * 0.2, S, 5);
                 v.fx.text(c.x, c.y - S * 0.7, 'BOP!', '#e0607e', S, true);
@@ -1167,15 +1312,68 @@ export class Game {
             case 'jam':
                 v.fx.text(c.x, c.y - S * 0.8, 'out of paper', '#3d78b8', S);
                 break;
+            case 'gear': {
+                const g = e.gear ?? '';
+                this.sfx.gear(g);
+                const word: Record<string, [string, string]> = {
+                    antenna: ['beep boop!', '#7a4fd0'],
+                    wings: ['flap flap!', '#7a2a5a'],
+                    cloak: ['dramatic!', '#a02a4a'],
+                    armour: ['CLANK!', '#6a7a90'],
+                    crown: ['royal!', '#d0a020'],
+                };
+                const [txt, col] = word[g] ?? ['ta-da!', '#c07a2a'];
+                at(TIMING.gear * 0.5, () => {
+                    v.fx.ring(c.x, c.y - S * 0.2, col, S);
+                    v.fx.stars(c.x, c.y - S * 0.4, S, 4);
+                    v.fx.text(c.x, c.y - S * 1.0, txt, col, S, true);
+                });
+                at(TIMING.gear + 0.15, () => this.sfx.mrrp(sizeIdx));
+                break;
+            }
+            case 'gearmax':
+                this.sfx.gearMax();
+                at(TIMING.gear * 0.4, () => v.fx.text(c.x, c.y - S * 0.8, 'already got one', '#9a6a48', S));
+                break;
+            case 'form': {
+                const f = e.form;
+                this.sfx.form(f);
+                if (!f) {
+                    at(TIMING.form * 0.3, () => v.fx.puffRing(c.x, c.y - S * 0.1, '#d9d2e0', S, 5));
+                    at(TIMING.form * 0.45, () => v.fx.text(c.x, c.y - S * 0.75, 'pick a spell?', '#8a7aa8', S));
+                    break;
+                }
+                const col = f === 'robot' ? '#6fd8ff' : f === 'vampire' ? '#e8455f' : f === 'ghost' ? '#cfc4ff' : '#fff6e6';
+                at(TIMING.form * 0.5, () => {
+                    v.fx.puffRing(c.x, c.y - S * 0.1, col, S, 8);
+                    v.fx.ring(c.x, c.y - S * 0.2, col, S);
+                    v.fx.text(c.x, c.y - S * 1.05, f === 'robot' ? 'BOOT UP!' : f === 'vampire' ? 'BLEH!' : f === 'ghost' ? 'boo!' : 'rattle!', f === 'skeleton' ? '#6a5a72' : col, S, true);
+                    v.shake = 2;
+                });
+                at(TIMING.form + 0.2, () => this.sfx.meow(sizeIdx, f === 'robot' ? 'normal' : 'annoyed'));
+                break;
+            }
+            case 'magnet':
+                this.sfx.magnet();
+                v.fx.text(c.x, c.y - S * 0.8, 'not metal enough', '#6a7a90', S);
+                break;
+            case 'flutter':
+                this.sfx.flutter();
+                v.fx.dust(c.x, c.y + S * 0.1, S, 4);
+                break;
             case 'hop':
                 break;
-            case 'deliver':
+            case 'deliver': {
                 this.sfx.boxLand();
+                this.buzz(12);
                 v.fx.hearts(c.x, c.y - S * 0.6, S, 3);
-                v.fx.text(c.x, c.y - S * 0.9, '✓', '#2fae5c', S, true);
+                const cheer: Record<string, string> = { box: '✓', bed: 'zzz', ufo: 'beep!', coffin: 'bleh!', charger: '100%', cushion: 'huzzah!' };
+                v.fx.text(c.x, c.y - S * 0.9, cheer[this.world.dest] ?? '✓', '#2fae5c', S, true);
                 setTimeout(() => this.sfx.mrrp(sizeIdx), 120);
-                setTimeout(() => this.sfx.meow(sizeIdx, 'happy'), 450);
+                if (this.world.dest === 'bed') setTimeout(() => this.sfx.purr(), 420);
+                else setTimeout(() => this.sfx.meow(sizeIdx, 'happy'), 450);
                 break;
+            }
             case 'wrong':
                 this.sfx.boxLand();
                 v.fx.text(c.x, c.y - S * 0.9, '✗', '#e04050', S, true);
@@ -1204,52 +1402,24 @@ export class Game {
 
     // ------------------------------------------------------------------ modals
 
-    private hideModals(): void {
-        $('win').classList.add('hidden');
-        $('levels').classList.add('hidden');
+    /** Slide the board up (only as far as needed) so the win sheet never covers a delivery. */
+    private liftBoard(): void {
+        const top = this.canvas.getBoundingClientRect().top;
+        const ys = this.board.boxes.map((b) => top + this.view.cellCenter(b.x, b.y).y);
+        const half = this.view.S * 0.75;
+        const sheet = window.innerHeight - ($('win').firstElementChild as HTMLElement).offsetHeight - 14 - 34;
+        const need = Math.max(0, Math.max(...ys) + half - sheet);
+        const room = Math.max(0, Math.min(...ys) - half - $('hint').getBoundingClientRect().top);
+        // more than the top box has room for: share the difference
+        const lift = need <= room ? need : (need + room) / 2;
+        document.documentElement.style.setProperty('--lift', `${-Math.round(lift)}px`);
     }
 
-    private openLevels(): void {
-        this.sfx.tap();
-        const grid = $('levelGrid');
-        grid.innerHTML = '';
-        const tile = (n: number, name: string) => {
-            const b = document.createElement('button');
-            const open = this.isUnlocked(n);
-            const done = this.done.has(n);
-            const current = !done && open && n === this.continueLevel();
-            b.className = `lvBtn${open ? '' : ' locked'}${done ? ' done' : ''}${current ? ' next' : ''}${n === this.levelNo ? ' current' : ''}`;
-            b.innerHTML = `<span class="lvNum">${open ? n : ICONS.lock}</span><span class="lvName">${open ? name : ''}</span>${done ? `<span class="lvStamp">${ICONS.paw}</span>` : ''}`;
-            b.disabled = !open;
-            b.title = open ? name : 'Locked';
-            b.addEventListener('click', () => {
-                this.sfx.tap();
-                this.loadLevel(n);
-            });
-            return b;
-        };
-        const section = (title: string) => {
-            const h = document.createElement('h3');
-            h.className = 'lvSection';
-            h.textContent = title;
-            grid.appendChild(h);
-        };
-        section('Campaign');
-        for (const lv of CAMPAIGN) grid.appendChild(tile(lv.id, lv.name));
-        section(this.done.has(CAMPAIGN_LENGTH) ? 'Endless' : 'Endless · finish level 50');
-        if (this.done.has(CAMPAIGN_LENGTH) || this.unlockAll) {
-            const last = Math.max(CAMPAIGN_LENGTH + 1, this.continueLevel(), ...[...this.gen.keys()]);
-            for (let n = CAMPAIGN_LENGTH + 1; n <= last; n++) {
-                const lv = this.gen.get(n);
-                grid.appendChild(tile(n, lv?.name ?? 'New puzzle'));
-            }
-        }
-        const next = this.continueLevel();
-        $('btnContinue').textContent = `Continue · Level ${next}`;
+    private hideModals(): void {
+        document.documentElement.style.removeProperty('--lift');
         $('win').classList.add('hidden');
-        $('levels').classList.remove('hidden');
-        grid.querySelector('.next, .current')?.scrollIntoView({ block: 'center' });
     }
+
 
     // ------------------------------------------------------------------ hints
 
@@ -1260,6 +1430,7 @@ export class Game {
         if (def.rotations === 4 && p.dir !== ref.dir) return false;
         if (def.rotations === 2 && p.dir % 2 !== ref.dir % 2) return false;
         if (def.colorable && p.color !== ref.color) return false;
+        if (def.formable && p.form !== ref.form) return false;
         if (ref.type === 'teleporter' && (p.pair ?? 0) !== (ref.pair ?? 0)) return false;
         return true;
     }
@@ -1397,3 +1568,33 @@ export class Game {
         });
     }
 }
+
+const SPELL_HEX: Record<CatForm, string> = { vampire: '#c8324a', ghost: '#b9a8f0', skeleton: '#f3ead8', robot: '#6fb8e8' };
+const SPELL_FACE: Record<CatForm, string> = { vampire: '🦇', ghost: '👻', skeleton: '💀', robot: '🤖' };
+
+/** Win card lines in each world's voice (the Workshop uses the classic parcel lines). */
+const WIN_LINES: Partial<Record<string, [string[], string[]]>> = {
+    bed: [
+        ['Sweet dreams!', 'Tucked in!', 'Nap delivered!', 'Lights out!'],
+        ['Purring at a very low volume.', 'Do not disturb. Seriously.', 'Zero cats are awake. Success.'],
+    ],
+    ufo: [
+        ['Liftoff!', 'Beam me up!', 'Mission accomplished!', 'Out of this world!'],
+        ['The aliens rate this delivery 5 stars.', 'Houston, we have a happy cat.', 'Next stop: the moon. Probably.'],
+    ],
+    coffin: [
+        ['Fang-tastic!', 'Bleh! Delivered!', 'Spook-tacular!', 'Rest in purrs!'],
+        ['Dramatically satisfied.', 'Not scary. Just very stylish.', 'The bats are applauding.'],
+    ],
+    charger: [
+        ['Fully charged!', '100% delivered!', 'System: happy!', 'Beep boop, success!'],
+        ['Battery and heart both full.', 'Firmware updated to "content".', 'Charging complete. Purring enabled.'],
+    ],
+    cushion: [
+        ['Huzzah!', 'Long live the cats!', 'Royally delivered!', 'A noble delivery!'],
+        ['The court is very impressed.', 'Arise, Sir Meow.', 'A feast in your honour. Fish, mostly.'],
+    ],
+};
+
+/** World kits that exist in public/models (add a world here when its Astra kit lands). */
+const KITS_READY = ['bedtime', 'space', 'gothic', 'robots', 'medieval'];

@@ -11,7 +11,17 @@ import { drawChonkBalloon, drawCopyY, drawFluffCloud, drawLockBadge, drawPawLaun
 const TAU = Math.PI * 2;
 export const OUTLINE = '#5b4031';
 export const BOX_TAG_COLORS = ['#35b8a0', '#ff6f9f', '#8f7dff'];
-export const PAINT_SWATCH: Record<CatColor, string> = { white: '#ffffff', orange: '#ff9d3c', black: '#3b3346' };
+export const PAINT_SWATCH: Record<CatColor, string> = {
+    white: '#ffffff',
+    orange: '#ff9d3c',
+    black: '#3b3346',
+    grey: '#aaa3a1',
+    green: '#86d873',
+    purple: '#a77de8',
+    pink: '#ff9cc2',
+    blue: '#74b4f2',
+    red: '#e8584f',
+};
 
 export function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
     const rad = Math.min(r, w / 2, h / 2);
@@ -419,7 +429,7 @@ export interface MachineLook {
     /** Seconds, idle animation. */
     t: number;
     /** Current activity: which action and how far through it (0..1). */
-    busy?: { kind: 'slide' | 'windup' | 'bop' | 'paint' | 'chonk' | 'chonkmax' | 'copy' | 'smol' | 'smolmin' | 'fluff' | 'fan' | 'warp'; u: number } | null;
+    busy?: { kind: 'slide' | 'windup' | 'bop' | 'paint' | 'chonk' | 'chonkmax' | 'copy' | 'smol' | 'smolmin' | 'fluff' | 'fan' | 'warp' | 'gear' | 'form' | 'magnet'; u: number } | null;
     ghost?: boolean;
     /** Teleporter pair (colour + number). */
     pair?: number;

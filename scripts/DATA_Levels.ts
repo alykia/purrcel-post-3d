@@ -25,7 +25,7 @@
  *
  * Coordinates are (x = column, y = row), counted from the top-left tile.
  */
-import { CatAttrs, CatColor, CatSize } from './DATA_Cats';
+import { CatAttrs, CatColor, CatForm, CatSize, Gear } from './DATA_Cats';
 import { ComponentType, Placement } from './DATA_Components';
 import { Dir, Side } from './SIM_Types';
 
@@ -53,6 +53,8 @@ export interface Want {
     size: CatSize;
     /** Fluffy fur wanted (missing = smooth). */
     fluffy?: boolean;
+    form?: CatForm;
+    gear?: Gear[];
     count: number;
 }
 
@@ -73,7 +75,7 @@ export interface TrayItem {
 export type Difficulty = 'easy' | 'medium' | 'challenging';
 
 export interface LevelDef {
-    /** Unique level number (campaign 1-50, endless 51+). */
+    /** Unique level number (1-170 across the adventure). */
     id: number;
     /** Short playful name. */
     name: string;
@@ -84,6 +86,10 @@ export interface LevelDef {
     template?: string;
     /** Generator seed (generated levels only): the same seed rebuilds the same level. */
     seed?: number;
+    /** Adventure world this level belongs to (set by DATA_WorldLevels). */
+    world?: string;
+    /** Paint Booth colours offered in this level (default: CLASSIC_COLORS). */
+    palette?: CatColor[];
     layout: string[];
     doors: DoorDef[];
     boxes: BoxDef[];

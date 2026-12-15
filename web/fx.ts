@@ -31,6 +31,8 @@ const CONFETTI = ['#ff7aa2', '#ffd24a', '#6fd3c0', '#8f7dff', '#ff9d3c', '#7cc8f
 
 export class Fx {
     private ps: P[] = [];
+    /** Reduced effects setting: fewer particles. */
+    reduced = false;
 
     clear(): void {
         this.ps.length = 0;
@@ -38,6 +40,7 @@ export class Fx {
 
     private add(p: Partial<P> & { kind: Kind; x: number; y: number }): void {
         if (this.ps.length > 600) return;
+        if (this.reduced && p.kind !== 'text' && Math.random() < 0.6) return;
         this.ps.push({ vx: 0, vy: 0, g: 0, drag: 0, life: 0, max: 1, size: 6, grow: 0, color: '#fff', rot: 0, vr: 0, ...p });
     }
 

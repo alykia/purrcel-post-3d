@@ -7,6 +7,8 @@ export class Sfx {
     private ctx: AudioContext | null = null;
     private master: GainNode | null = null;
     muted = false;
+    /** 0..1 (settings slider). */
+    volume = 0.9;
     private lastPlay: Record<string, number> = {};
 
     /** Must be called from a user gesture. */
@@ -16,7 +18,7 @@ export class Sfx {
             if (!Ctor) return;
             this.ctx = new Ctor();
             this.master = this.ctx.createGain();
-            this.master.gain.value = 0.5;
+            this.master.gain.value = this.muted ? 0 : 0.55 * this.volume;
             this.master.connect(this.ctx.destination);
         }
         if (this.ctx.state === 'suspended') void this.ctx.resume();
@@ -24,7 +26,12 @@ export class Sfx {
 
     setMuted(m: boolean): void {
         this.muted = m;
-        if (this.master) this.master.gain.value = m ? 0 : 0.5;
+        if (this.master) this.master.gain.value = m ? 0 : 0.55 * this.volume;
+    }
+
+    setVolume(v: number): void {
+        this.volume = v;
+        this.setMuted(v <= 0.001);
     }
 
     private ok(key: string, minGap: number): boolean {
@@ -305,6 +312,121 @@ export class Sfx {
     }
 
     // ------------------------------------------------------------ synth helpers (from Stone Refinery)
+
+    // ------------------------------------------------------------ themed machines & UI
+
+    /** Gear clicked on: antennas boing, wings flap, cloak swish, armour clank, crown sparkle. */
+    gear(kind: 'antenna' | 'wings' | 'cloak' | 'armour' | 'crown' | string): void {
+        if (!this.ok('gear', 0.08)) return;
+        switch (kind) {
+            case 'antenna':
+                this.tone(900, 0.18, 'sine', 0.16, 1800);
+                this.tone(1200, 0.22, 'sine', 0.1, 2600, 0.08);
+                break;
+            case 'wings':
+                for (let i = 0; i < 4; i++) this.noise(0.06, 0.18, 1400, i * 0.07);
+                break;
+            case 'cloak':
+                this.noise(0.32, 0.16, 1800);
+                this.tone(300, 0.3, 'sine', 0.06, 160);
+                break;
+            case 'armour':
+                this.tone(1650, 0.12, 'square', 0.05, 1500);
+                this.tone(2480, 0.2, 'triangle', 0.08, 2400, 0.02);
+                this.noise(0.05, 0.2, 6000);
+                this.tone(1650, 0.12, 'square', 0.04, 1500, 0.16);
+                break;
+            default:
+                // crown: royal sparkle
+                [1318, 1568, 2093, 2637].forEach((f, i) => this.tone(f, 0.16, 'triangle', 0.09, undefined, i * 0.06));
+        }
+    }
+
+    /** Already wearing it: a little "nope" double tick. */
+    gearMax(): void {
+        if (!this.ok('gearmax', 0.1)) return;
+        this.tone(500, 0.06, 'square', 0.05);
+        this.tone(420, 0.08, 'square', 0.05, undefined, 0.08);
+    }
+
+    /** Spooky / robotic transformation. */
+    form(kind: string | undefined): void {
+        if (!this.ok('form', 0.1)) return;
+        if (kind === 'robot') {
+            [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.08, 'square', 0.05, undefined, i * 0.07));
+            this.tone(220, 0.35, 'sawtooth', 0.04, 880, 0.05);
+        } else if (kind === 'ghost') {
+            this.tone(600, 0.6, 'sine', 0.1, 900);
+            this.tone(606, 0.6, 'sine', 0.08, 880, 0.03);
+        } else if (kind === 'skeleton') {
+            for (let i = 0; i < 5; i++) this.tone(900 + i * 140, 0.04, 'square', 0.05, undefined, i * 0.05);
+        } else if (kind === 'vampire') {
+            this.tone(330, 0.4, 'triangle', 0.1, 220);
+            this.tone(392, 0.4, 'triangle', 0.08, 262, 0.12);
+            this.noise(0.3, 0.08, 1200, 0.05);
+        } else {
+            this.noise(0.2, 0.1, 900);
+        }
+    }
+
+    /** Magnet clunk and hum (robot cats only). */
+    magnet(): void {
+        if (!this.ok('magnet', 0.1)) return;
+        this.tone(110, 0.25, 'sawtooth', 0.05, 220);
+        this.tone(1400, 0.08, 'square', 0.04, 900, 0.18);
+    }
+
+    /** Little wing flutters over water. */
+    flutter(): void {
+        if (!this.ok('flutter', 0.05)) return;
+        for (let i = 0; i < 3; i++) this.noise(0.04, 0.12, 2200, i * 0.06);
+    }
+
+    /** Contented purr (cats tucked into bed). */
+    purr(): void {
+        if (!this.ok('purr', 0.5)) return;
+        const ctx = this.ctx!;
+        const t = ctx.currentTime;
+        const o = ctx.createOscillator();
+        const lfo = ctx.createOscillator();
+        const lg = ctx.createGain();
+        const g = ctx.createGain();
+        o.type = 'sawtooth';
+        o.frequency.value = 52;
+        lfo.frequency.value = 24;
+        lg.gain.value = 0.5;
+        const f = ctx.createBiquadFilter();
+        f.type = 'lowpass';
+        f.frequency.value = 380;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.12, t + 0.15);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
+        const am = ctx.createGain();
+        am.gain.value = 0.5;
+        lfo.connect(lg).connect(am.gain);
+        o.connect(f).connect(am).connect(g).connect(this.master!);
+        o.start(t);
+        lfo.start(t);
+        o.stop(t + 1.25);
+        lfo.stop(t + 1.25);
+    }
+
+    /** A world opens: rising arpeggio with a shimmering tail. */
+    unlockFanfare(): void {
+        if (!this.ctx || this.muted) return;
+        [523, 659, 784, 1046, 1318].forEach((f, i) => {
+            this.tone(f, 0.28, 'triangle', 0.12, undefined, i * 0.09);
+            this.tone(f * 2, 0.2, 'sine', 0.04, undefined, i * 0.09 + 0.02);
+        });
+        [1568, 2093, 2637].forEach((f, i) => this.tone(f, 0.5, 'sine', 0.05, undefined, 0.5 + i * 0.05));
+        this.noise(0.6, 0.04, 9000, 0.45);
+    }
+
+    /** Soft page-turn swish between screens. */
+    swish(): void {
+        if (!this.ok('swish', 0.15)) return;
+        this.noise(0.18, 0.06, 2600);
+    }
 
     private tone(freq: number, dur: number, type: OscillatorType, vol: number, slideTo?: number, delay = 0): void {
         const ctx = this.ctx!;

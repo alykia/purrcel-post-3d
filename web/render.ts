@@ -18,6 +18,8 @@ import { Dir, DX, DY } from '../scripts/SIM_Types';
 import { drawCat } from './catArt';
 import { Fx } from './fx';
 import { BoxLook, drawBoxBack, drawBoxFront, drawCrate, drawDoor, drawFloor, drawGrid, drawMachine, drawStartArrow, drawStartPad, PAD_COLORS, drawPuddle, MachineLook, rr } from './machineArt';
+import type { BusyKind } from './view3d/machines';
+import type { Cat3D, Machine3D, Marker3D, View3D } from './view3d/scene';
 
 export type Mode = 'edit' | 'run' | 'result';
 
@@ -74,7 +76,7 @@ interface CatDraw {
 }
 
 interface Busy {
-    kind: NonNullable<MachineLook['busy']>['kind'];
+    kind: BusyKind;
     t0: number;
     dur: number;
 }
@@ -115,6 +117,23 @@ export class BoardView {
     private gridA = 1;
     /** Tiles with a Slide on them ("x,y"), for the belly-slide animation. */
     private slideTiles = new Set<string>();
+    /** The 3D diorama (when set, it draws the board, machines and cats; this canvas keeps the overlays). */
+    three: View3D | null = null;
+    /** Reduced effects setting: no screen shake. */
+    reducedMotion = false;
+    /** Where this canvas sits on the page (CSS px), for the 3D mapping. */
+    pageX = 0;
+    pageY = 0;
+    private ids = new WeakMap<Placement, string>();
+    private nextId = 1;
+    private machineId(p: Placement): string {
+        let id = this.ids.get(p);
+        if (!id) {
+            id = `m${this.nextId++}`;
+            this.ids.set(p, id);
+        }
+        return id;
+    }
 
     constructor(canvas: HTMLCanvasElement) {
         this.canvas = canvas;
@@ -167,12 +186,16 @@ export class BoardView {
 
     /** Ground point (where a cat's feet go) for tile coordinates (may be fractional / off-board). */
     ground(x: number, y: number): { x: number; y: number } {
-        return { x: this.ox + (x + 0.5) * this.Sx, y: this.oy + (y + 0.5) * this.Sy + this.S * 0.22 };
+        return { x: this.ox + (x + 0.5) * this.Sx, y: this.oy + (y + 0.5) * this.Sy + (this.three ? 0 : this.S * 0.22) };
     }
 
     // ------------------------------------------------------------------ frame
 
     draw(st: ViewState, dt: number): void {
+        if (this.three) {
+            this.draw3d(st, dt);
+            return;
+        }
         const ctx = this.ctx;
         const { board } = st;
         this.curSim = st.sim;
@@ -320,7 +343,7 @@ export class BoardView {
                 items.push({ depth: 2e6 - 1, draw: () => drawStartArrow(ctx, pc.x, pc.y, door.dir, S, st.time, PAD_COLORS[di % PAD_COLORS.length]) });
             }
             const queued = !playing ? door.cats.length : 0;
-            if (queued > 1) items.push({ depth: 2e6, draw: () => this.label(`×${queued}`, d.x + S * 0.3, d.y - S * 0.7, '#6b3d1f', S * 0.22) });
+            if (queued > 1) items.push({ depth: 2e6, draw: () => this.label(`×${queued}`, d.x + S * (door.oy < 0 ? 0.55 : 0.3), d.y - S * (door.oy < 0 ? 0.1 : 0.7), '#6b3d1f', S * 0.22) });
         });
         for (const box of board.boxes) {
             const c = this.cellCenter(box.x, box.y);
@@ -367,6 +390,129 @@ export class BoardView {
             }
         }
 
+        this.fx.update(dt);
+        this.fx.draw(ctx);
+    }
+
+    // ------------------------------------------------------------------ 3D frame
+
+    /** 3D mode: hand machines, cats and destinations to the diorama; draw only overlays here. */
+    private draw3d(st: ViewState, dt: number): void {
+        const ctx = this.ctx;
+        const { board } = st;
+        const S = this.S;
+        this.curSim = st.sim;
+        this.slideTiles = new Set(st.placements.filter((p) => p.type === 'redirector').map((p) => `${p.x},${p.y}`));
+        const playing = st.mode !== 'edit';
+        ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+        ctx.clearRect(0, 0, this.cssW, this.cssH);
+        const gridTarget = playing ? 0 : st.preview || st.dragging ? 1.8 : 1;
+        this.gridA += (gridTarget - this.gridA) * (1 - Math.exp(-dt * (gridTarget === 0 ? 5 : 9)));
+        const px = this.pageX;
+        const py = this.pageY;
+
+        // machines (+ preview / hint ghosts and floor markers)
+        const busyMap = st.sim && playing ? this.busyMap(st.sim) : null;
+        const machines: Machine3D[] = [];
+        const markers: Marker3D[] = [];
+        for (const p of st.placements) {
+            if (p === st.dragging) continue;
+            let busy: Machine3D['busy'] = null;
+            if (busyMap) {
+                const b = busyMap
+                    .get(`${p.x},${p.y}`)
+                    ?.filter((e) => st.runT >= e.t0 && st.runT < e.t0 + e.dur)
+                    .pop();
+                if (b) busy = { kind: b.kind, u: (st.runT - b.t0) / b.dur };
+            }
+            machines.push({ id: this.machineId(p), type: p.type, dir: p.dir, color: p.color, form: p.form, pair: p.pair, fixed: p.fixed, busy, x: p.x, y: p.y });
+            if (st.selected === p && !playing) markers.push({ x: p.x, y: p.y, kind: 'select' });
+        }
+        if (!playing) {
+            if (st.preview) {
+                const pv = st.preview;
+                machines.push({ id: 'preview', type: pv.type, dir: pv.dir, color: pv.color, pair: pv.pair, busy: null, x: pv.x, y: pv.y, ghost: pv.ok ? 0.62 : 0.35, ghostTint: pv.ok ? 'ok' : 'bad' });
+                markers.push({ x: pv.x, y: pv.y, kind: pv.ok ? 'ok' : 'bad' });
+                for (const d of board.doors) markers.push({ x: d.x, y: d.y, kind: 'keep' });
+            }
+            if (st.hintGhost) {
+                const h = st.hintGhost;
+                machines.push({ id: 'hint', type: h.type, dir: h.dir, color: h.color, form: h.form, pair: h.pair, busy: null, x: h.x, y: h.y, ghost: 0.45 + 0.15 * Math.sin(st.time * 5), ghostTint: 'hint' });
+                markers.push({ x: h.x, y: h.y, kind: 'hint' });
+            }
+        }
+
+        // cats
+        const cats: Cat3D[] = [];
+        const push = (d: CatDraw, key: string, box?: string) =>
+            cats.push({ key, attrs: d.attrs, bob: d.bob, walk: d.walk, mood: d.mood, squash: d.squash, rot: d.rot, alpha: d.alpha, seed: d.seed, scale: d.scale, belly: d.belly, air: d.air, breathe: d.breathe, px: d.x + px, py: d.y + py, lift: d.lift, facing: d.facing, box });
+        if (st.sim && playing) {
+            for (const tr of st.sim.cats) {
+                const rs = this.catDraws(tr, st.runT, board);
+                rs.forEach((r, i) => push(r.d, i === 0 ? `c${tr.id}` : `s${tr.id}`, r.inBox));
+            }
+        }
+        board.doors.forEach((door, di) => {
+            const first = st.sim && playing ? st.sim.cats.find((c) => c.parent === null && c.moves[0]?.fx === door.ox && c.moves[0]?.fy === door.oy && c.t0 > st.runT) : null;
+            const waiting = !playing ? door.cats[0] : first ? first.moves[0].attrs : null;
+            if (!waiting) return;
+            let g = this.ground(door.ox, door.oy);
+            if (!door.isPad) {
+                const c = this.ground(door.x, door.y);
+                g = { x: c.x - DX[door.dir] * this.Sx * 0.74, y: c.y - DY[door.dir] * this.Sy * 0.8 };
+            }
+            const poke = st.doorPoke[di] ?? 99;
+            const hop = poke < 0.4 ? Math.sin((poke / 0.4) * Math.PI) * S * 0.25 : 0;
+            const d: CatDraw = { ...this.baseDraw(di * 3.1), x: g.x, y: g.y, lift: hop, attrs: waiting, facing: door.dir === 2 ? -1 : 1, mood: poke < 1.2 ? 'happy' : null, squash: poke < 0.12 ? 0.2 : 0 };
+            push(d, first ? `c${first.id}` : `door${di}`);
+            if (door.isPad && !playing) {
+                const pc = this.cellCenter(door.ox, door.oy);
+                drawStartArrow(ctx, pc.x, pc.y, door.dir, S, st.time, PAD_COLORS[di % PAD_COLORS.length]);
+            }
+            const queued = !playing ? door.cats.length : 0;
+            if (queued > 1) this.label(`×${queued}`, g.x + S * 0.3, g.y - S * 0.85, '#6b3d1f', S * 0.24);
+        });
+
+        // destinations
+        const boxBump = new Map<string, number>();
+        const boxDone = new Set<string>();
+        for (const box of board.boxes) {
+            if (!st.sim || !playing) continue;
+            let bump = 0;
+            for (const e of st.sim.events) {
+                if ((e.type === 'deliver' || e.type === 'wrong') && e.box === box.id && e.t <= st.runT) bump = Math.max(bump, 1 - (st.runT - e.t) / 1.2);
+            }
+            boxBump.set(box.id, bump);
+            const want = box.wants.reduce((n, w) => n + w.count, 0);
+            const got = st.sim.events.filter((e) => e.type === 'deliver' && e.box === box.id && e.t <= st.runT).length;
+            const wrong = st.sim.events.some((e) => e.type === 'wrong' && e.box === box.id && e.t <= st.runT);
+            if (got >= want && !wrong) boxDone.add(box.id);
+        }
+
+        this.three!.render({ time: st.time, dt, grid: this.gridA, machines, cats, markers, boxBump, boxDone, playing, shake: this.reducedMotion ? 0 : this.shake });
+        this.shake = Math.max(0, this.shake - dt * 30);
+
+        // overlays: trajectory preview, badges, failure rings, effects
+        if (st.trajectory && !playing) this.drawTrajectory(st.trajectory, st.placements, st.dragging, board, st.time);
+        if (st.sim && playing) {
+            for (const box of board.boxes) {
+                const c = this.cellCenter(box.x, box.y);
+                const got = st.sim.events.filter((e) => e.type === 'deliver' && e.box === box.id && e.t <= st.runT).length;
+                const wrong = st.sim.events.some((e) => e.type === 'wrong' && e.box === box.id && e.t <= st.runT);
+                this.drawBoxBadge(c.x + S * 0.34, c.y - S * 0.6, got, box.wants.reduce((n, w) => n + w.count, 0), wrong);
+            }
+        }
+        if (st.fails && st.mode === 'result') {
+            for (const f of st.fails) {
+                const c = this.cellCenter(f.x, f.y);
+                const pulse = 0.5 + 0.5 * Math.sin(st.time * 6);
+                ctx.strokeStyle = `rgba(235,70,80,${0.5 + 0.5 * pulse})`;
+                ctx.lineWidth = Math.max(2.5, S * 0.06);
+                ctx.beginPath();
+                ctx.ellipse(c.x, c.y, S * (0.5 + 0.06 * pulse), S * (0.44 + 0.05 * pulse), 0, 0, TAU);
+                ctx.stroke();
+            }
+        }
         this.fx.update(dt);
         this.fx.draw(ctx);
     }
@@ -667,6 +813,16 @@ export class BoardView {
                     break;
                 case 'warpout':
                     add(e.x, e.y, { kind: 'warp', t0: e.t - TIMING.warpOut, dur: TIMING.warpOut + 0.2 });
+                    break;
+                case 'gear':
+                case 'gearmax':
+                    add(e.x, e.y, { kind: 'gear', t0: e.t, dur: TIMING.gear });
+                    break;
+                case 'form':
+                    add(e.x, e.y, { kind: 'form', t0: e.t, dur: TIMING.form });
+                    break;
+                case 'magnet':
+                    add(e.x, e.y, { kind: 'magnet', t0: e.t, dur: 0.6 });
                     break;
                 default:
             }
@@ -970,6 +1126,30 @@ export class BoardView {
                     out.push({ d: { ...base, ...spread(dirB), seed: copy.id * 1.37, mood: 'confused', facing: face(dirB, base.facing), squash: 0.15 * (1 - v) } });
                 }
                 return out;
+            }
+            case 'antenna':
+            case 'wings':
+            case 'cloak':
+            case 'armour':
+            case 'crown': {
+                // Hopped up into the machine, the gear pops on at the top of the hop.
+                const k = Math.sin(Math.min(1, u) * Math.PI);
+                base.lift = k * S * 0.35;
+                base.attrs = u < 0.5 ? m.attrs : after;
+                base.squash = u < 0.12 ? 0.18 * (1 - u / 0.12) : u > 0.88 ? 0.14 * ((u - 0.88) / 0.12) : 0;
+                base.air = u > 0.12 && u < 0.88;
+                base.mood = u < 0.5 ? 'surprised' : 'happy';
+                return [{ d: base }];
+            }
+            case 'converter':
+            case 'robot': {
+                // Shaken in the brew / assembly arms, then the new form fizzes in.
+                base.x += Math.sin(t * 110) * S * 0.02 * (u < 0.55 ? 1 : 0);
+                base.attrs = u < 0.55 ? m.attrs : after;
+                base.scale = u >= 0.55 ? 1 + 0.14 * Math.max(0, 1 - (u - 0.55) / 0.3) : 1 - 0.06 * Math.sin(u * Math.PI * 6);
+                base.squash = u < 0.55 ? 0.08 * Math.sin(u * 30) : 0;
+                base.mood = u < 0.55 ? 'surprised' : after.form ? 'happy' : 'confused';
+                return [{ d: base }];
             }
             default: {
                 // Paw Launcher wind-up: crouch and tremble, eyes wide.

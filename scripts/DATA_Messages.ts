@@ -9,6 +9,8 @@ export const FAIL_MESSAGES: Record<FailKind, string[]> = {
     color: ['Wrong colour. Still adorable.', 'Customer ordered a different paint job.', 'Lovely fur. Wrong fur.'],
     tooSmall: ['Customer requested more chonk.', 'Too smol for this order!', 'Customer wanted a bigger unit.'],
     fluff: ['Wrong amount of floof.', 'Customer specified the fluff level.', 'Floof mismatch!'],
+    form: ['Wrong kind of cat entirely.', 'Customer ordered a different spooky.', 'Not enough vampurr.'],
+    gear: ['Missing an accessory!', 'Customer asked for the full outfit.', 'Something is missing from this look.'],
     tooBig: ['Too much chonk for this box!', 'This box was not rated for that chonk.', 'Over the chonk limit.'],
     colorSize: ['Wrong cat. Still adorable.', 'Close... but this parcel is incorrect.', 'That is a cat. Just not THE cat.'],
     overfull: ['Too many cats in one box!', 'The box is already full of cat.', 'This box has reached maximum cat.'],

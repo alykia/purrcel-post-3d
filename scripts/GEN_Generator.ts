@@ -19,7 +19,7 @@
  * Attempts are bounded; a failed candidate is rejected (with a reason, for the stats) and the
  * next one is tried.
  */
-import { CatAttrs, CatColor, CatSize, COLORS, SIZES } from './DATA_Cats';
+import { CatAttrs, CatColor, CatForm, catKey, CatSize, CLASSIC_COLORS, hasGear, SIZES, SPOOKY_FORMS } from './DATA_Cats';
 import { COMPONENTS, ComponentType, Placement } from './DATA_Components';
 import { BoxDef, Difficulty, DoorDef, LevelDef, TrayItem, Want } from './DATA_Levels';
 import { Board } from './SIM_Board';
@@ -45,19 +45,22 @@ export type TemplateId =
 
 export const TEMPLATES: TemplateId[] = ['directional', 'obstacle', 'transform', 'duplicate', 'branching', 'specialize', 'airborne', 'teleport', 'mixed', 'chaos', 'combo'];
 
+/** Machines that change a cat's looks. */
+const TF: ComponentType[] = ['paint', 'chonk', 'smol', 'fluff', 'antenna', 'wings', 'cloak', 'armour', 'crown', 'converter', 'robot'];
+
 /** Machines each template needs to exist at all. */
 const TEMPLATE_NEEDS: Record<TemplateId, ComponentType[][]> = {
     directional: [['redirector']],
     obstacle: [['redirector']],
-    transform: [['paint', 'chonk', 'smol', 'fluff']],
+    transform: [TF],
     duplicate: [['copycat']],
     branching: [['copycat'], ['redirector']],
-    specialize: [['copycat'], ['paint', 'chonk', 'smol', 'fluff']],
-    airborne: [['launcher', 'fan']],
+    specialize: [['copycat'], TF],
+    airborne: [['launcher', 'fan', 'magnet']],
     teleport: [['teleporter']],
-    mixed: [['paint', 'chonk', 'smol', 'fluff'], ['redirector']],
-    chaos: [['paint', 'chonk', 'smol', 'fluff', 'copycat']],
-    combo: [['paint', 'chonk', 'smol', 'fluff'], ['redirector'], ['copycat', 'launcher', 'fan', 'teleporter']],
+    mixed: [TF, ['redirector']],
+    chaos: [[...TF, 'copycat']],
+    combo: [TF, ['redirector'], ['copycat', 'launcher', 'fan', 'teleporter', 'magnet']],
 };
 
 export interface GenOptions {
@@ -81,6 +84,12 @@ export interface GenOptions {
     /** Board size limits (override the tier's). */
     w?: [number, number];
     h?: [number, number];
+    /** Colours for starting cats and Paint Booths (default CLASSIC_COLORS). */
+    palette?: CatColor[];
+    /** The reference must use at least one of these machines (a world's own machines). */
+    featured?: ComponentType[];
+    /** ...and at least this many of them in total (default 1). */
+    featuredMin?: number;
 }
 
 export interface GenStats {
@@ -133,7 +142,7 @@ export function generateLevel(seed: number, opts: GenOptions): GenOutput {
     // still makes the same level for a seed whenever no extra start spot is rolled.
     const startRng = makeRng((seed ^ 0x5bd1e995) >>> 0);
     const allowed = opts.allowed ?? (Object.keys(COMPONENTS) as ComponentType[]);
-    // 'combo' is only picked when asked for (campaign plan / endless plan), so other seeds keep
+    // 'combo' is only picked when asked for (the world plan), so other seeds keep
     // their templates.
     const options = templatesFor(allowed).filter((t) => t !== 'combo');
     const template: TemplateId = opts.template && templatesFor(allowed).includes(opts.template) ? opts.template : pick<TemplateId>(rng, options.length ? options : ['directional']);
@@ -153,6 +162,11 @@ export function generateLevel(seed: number, opts: GenOptions): GenOutput {
             reject(`invalid: ${errs[0].replace(/[@\d,.]+/g, '').trim()}`);
             continue;
         }
+        if (opts.featured && res.solution.filter((p) => opts.featured!.includes(p.type)).length < (opts.featuredMin ?? 1)) {
+            reject('does not feature the world machines');
+            continue;
+        }
+        if (opts.palette) res.palette = [...opts.palette];
         if (opts.pieces && (res.solution.length < opts.pieces[0] || res.solution.length > opts.pieces[1] + 1)) {
             reject('wrong number of pieces');
             continue;
@@ -184,7 +198,7 @@ export function generateLevel(seed: number, opts: GenOptions): GenOutput {
 // ------------------------------------------------------------------ one candidate
 
 type Op =
-    | { kind: 'transform' }
+    | { kind: 'transform'; force?: ComponentType }
     | { kind: 'turn' }
     | { kind: 'launch' }
     | { kind: 'fan' }
@@ -214,7 +228,7 @@ function recipe(r: Rng, tpl: TemplateId, tier: Tier, allowed: ComponentType[], w
     const has = (c: ComponentType) => allowed.includes(c);
     const mover = (): Op => {
         const opts: Op[] = [{ kind: 'turn' }, { kind: 'turn' }, { kind: 'turn' }];
-        if (has('launcher')) opts.push({ kind: 'launch' });
+        if (has('launcher') || has('magnet')) opts.push({ kind: 'launch' });
         if (has('fan')) opts.push({ kind: 'fan' });
         const list = has('redirector') ? opts : opts.filter((o) => o.kind !== 'turn');
         return list.length ? pick(r, list) : { kind: 'turn' };
@@ -245,7 +259,7 @@ function recipe(r: Rng, tpl: TemplateId, tier: Tier, allowed: ComponentType[], w
             base.specialize = true;
             break;
         case 'airborne':
-            base.ops = shuffle(r, [has('launcher') && (!has('fan') || r() < 0.5) ? { kind: 'launch' } : { kind: 'fan' }, ...fill(n - 1, mover)]) as Op[];
+            base.ops = shuffle(r, [(has('launcher') || has('magnet')) && (!has('fan') || r() < 0.5) ? { kind: 'launch' } : { kind: 'fan' }, ...fill(n - 1, mover)]) as Op[];
             base.airGaps = true;
             break;
         case 'teleport':
@@ -269,7 +283,7 @@ function recipe(r: Rng, tpl: TemplateId, tier: Tier, allowed: ComponentType[], w
             if (has('copycat')) special.push({ kind: 'copy' });
             const extra: Op[] = [];
             if (has('teleporter') && r() < 0.35) extra.push({ kind: 'teleport' });
-            if (has('launcher') && r() < 0.5) extra.push({ kind: 'launch' });
+            if ((has('launcher') || has('magnet')) && r() < 0.5) extra.push({ kind: 'launch' });
             else if (has('fan') && r() < 0.5) extra.push({ kind: 'fan' });
             const nT = n >= 7 ? 3 : 2;
             const used = special.length + extra.length * 1 + nT + extra.filter((o) => o.kind === 'teleport').length;
@@ -281,7 +295,13 @@ function recipe(r: Rng, tpl: TemplateId, tier: Tier, allowed: ComponentType[], w
     }
     // Only use machines the player has met.
     base.ops = base.ops.filter((o) => o.kind !== 'copy' || has('copycat'));
-    base.ops = base.ops.filter((o) => o.kind !== 'launch' || has('launcher'));
+    base.ops = base.ops.filter((o) => o.kind !== 'launch' || has('launcher') || has('magnet'));
+    // Magnets only fling robot cats: with no Paw Launcher, make the cat a robot first.
+    if (has('magnet') && !has('launcher') && has('robot') && base.ops.some((o) => o.kind === 'launch')) {
+        const i = base.ops.findIndex((o) => o.kind === 'launch');
+        base.ops.splice(Math.max(0, i - (r() < 0.5 ? 1 : 0)), 0, { kind: 'transform', force: 'robot' });
+        base.ops = base.ops.filter((o, k) => o.kind !== 'launch' || base.ops.findIndex((q) => q.kind === 'transform' && q.force === 'robot') < k);
+    }
     base.ops = base.ops.filter((o) => o.kind !== 'fan' || has('fan'));
     base.ops = base.ops.filter((o) => o.kind !== 'teleport' || has('teleporter'));
     base.ops = base.ops.filter((o) => o.kind !== 'turn' || has('redirector'));
@@ -330,10 +350,11 @@ function attempt(r: Rng, r2: Rng, tpl: TemplateId, tier: Tier, allowed: Componen
     const side: Side = pick(r, ['left', 'top', 'top', 'right', 'bottom'] as Side[]);
     const along = side === 'left' || side === 'right' ? h : w;
     const at = ri(r, 1, along - 2);
-    const start: CatAttrs = { color: pick(r, COLORS), size: pick(r, ['small', 'medium', 'medium', 'large'] as CatSize[]) };
+    const PAL = opts.palette ?? CLASSIC_COLORS;
+    const start: CatAttrs = { color: pick(r, PAL), size: pick(r, ['small', 'medium', 'medium', 'large'] as CatSize[]) };
     const doorCats: CatAttrs[] = [];
     for (let i = 0; i < rec.doorCats; i++) {
-        doorCats.push(tpl === 'chaos' && r() < 0.6 ? { color: pick(r, COLORS), size: pick(r, SIZES) } : { ...start });
+        doorCats.push(tpl === 'chaos' && r() < 0.6 ? { color: pick(r, PAL), size: pick(r, SIZES) } : { ...start });
     }
     const doors: DoorDef[] = [{ side, at, cats: doorCats }];
     // Start-spot variety (its own random stream): sometimes the cats start on a pad inside the
@@ -354,7 +375,7 @@ function attempt(r: Rng, r2: Rng, tpl: TemplateId, tier: Tier, allowed: Componen
             // keep the new spot off the first cat's opening run
             for (let k = 1; k <= 2; k++) taken.add(`${d.x + DX[d.dir] * k},${d.y + DY[d.dir] * k}`);
         }
-        const cat2: CatAttrs = tpl === 'chaos' || r2() < 0.6 ? { color: pick(r2, COLORS), size: pick(r2, SIZES) } : { ...start };
+        const cat2: CatAttrs = tpl === 'chaos' || r2() < 0.6 ? { color: pick(r2, PAL), size: pick(r2, SIZES) } : { ...start };
         let second: DoorDef | null = null;
         if (r2() < 0.5) second = pickPad(r2, w, h, taken);
         if (!second) {
@@ -467,7 +488,7 @@ function attempt(r: Rng, r2: Rng, tpl: TemplateId, tier: Tier, allowed: Componen
             const added: Placement[] = [];
             switch (op.kind) {
                 case 'transform': {
-                    const t = pickTransform(r, attrs, allowed, transformsDone);
+                    const t = op.force === 'robot' ? (attrs.form === 'robot' ? null : { type: 'robot' as ComponentType }) : pickTransform(r, attrs, allowed, transformsDone, PAL);
                     if (!t) break;
                     added.push({ ...t, x: spot.x, y: spot.y, dir: 0 });
                     break;
@@ -478,7 +499,11 @@ function attempt(r: Rng, r2: Rng, tpl: TemplateId, tier: Tier, allowed: Componen
                 }
                 case 'launch':
                 case 'fan': {
-                    added.push({ type: op.kind === 'launch' ? 'launcher' : 'fan', x: spot.x, y: spot.y, dir: cdir });
+                    if (op.kind === 'launch') {
+                        const mag = allowed.includes('magnet') && attrs.form === 'robot' && (!allowed.includes('launcher') || r() < 0.7);
+                        if (!mag && !allowed.includes('launcher')) break;
+                        added.push({ type: mag ? 'magnet' : 'launcher', x: spot.x, y: spot.y, dir: cdir });
+                    } else added.push({ type: 'fan', x: spot.x, y: spot.y, dir: cdir });
                     break;
                 }
                 case 'copy': {
@@ -525,7 +550,7 @@ function attempt(r: Rng, r2: Rng, tpl: TemplateId, tier: Tier, allowed: Componen
                     refs.splice(refs.length - added.length, added.length);
                     continue;
                 }
-                transformsDone.push(added[0].type + (added[0].color ?? ''));
+                transformsDone.push(added[0].type + (added[0].color ?? '') + (added[0].form ?? ''));
                 branchTurn++;
             }
             if (op.kind === 'copy') copied = true;
@@ -637,9 +662,9 @@ function boxesDef(boxes: { id: string }[], arrivals: [string, CatAttrs[]][]): Bo
         const cats = arrivals.find(([id]) => id === b.id)?.[1] ?? [];
         const wants: Want[] = [];
         for (const a of cats) {
-            const w = wants.find((x) => x.color === a.color && x.size === a.size && !!x.fluffy === !!a.fluffy);
+            const w = wants.find((x) => catKey(x) === catKey(a));
             if (w) w.count++;
-            else wants.push({ color: a.color, size: a.size, ...(a.fluffy ? { fluffy: true } : {}), count: 1 });
+            else wants.push({ color: a.color, size: a.size, ...(a.fluffy ? { fluffy: true } : {}), ...(a.form ? { form: a.form } : {}), ...(a.gear?.length ? { gear: [...a.gear] } : {}), count: 1 });
         }
         return { id: b.id, wants };
     });
@@ -652,14 +677,20 @@ function catAttrsAt(track: CatTrack, x: number, y: number): CatAttrs {
     return m ? m.attrs : track.attrs;
 }
 
-function pickTransform(r: Rng, a: CatAttrs, allowed: ComponentType[], done: string[]): { type: ComponentType; color?: CatColor } | null {
-    const opts: { type: ComponentType; color?: CatColor }[] = [];
-    if (allowed.includes('paint')) for (const c of COLORS) if (c !== a.color) opts.push({ type: 'paint', color: c });
+function pickTransform(r: Rng, a: CatAttrs, allowed: ComponentType[], done: string[], palette: CatColor[]): { type: ComponentType; color?: CatColor; form?: CatForm } | null {
+    const opts: { type: ComponentType; color?: CatColor; form?: CatForm }[] = [];
+    if (allowed.includes('paint')) for (const c of palette) if (c !== a.color) opts.push({ type: 'paint', color: c });
     if (allowed.includes('chonk') && a.size !== 'large') opts.push({ type: 'chonk' }, { type: 'chonk' });
     if (allowed.includes('smol') && a.size !== 'small') opts.push({ type: 'smol' }, { type: 'smol' });
     if (allowed.includes('fluff') && !a.fluffy) opts.push({ type: 'fluff' }, { type: 'fluff' });
+    // themed makeovers count double so a world's own machines show up often
+    for (const t of ['antenna', 'wings', 'cloak', 'armour', 'crown'] as ComponentType[]) {
+        if (allowed.includes(t) && !hasGear(a, COMPONENTS[t].gear!)) opts.push({ type: t }, { type: t }, { type: t });
+    }
+    if (allowed.includes('converter')) for (const f of SPOOKY_FORMS) if (a.form !== f) opts.push({ type: 'converter', form: f }, { type: 'converter', form: f });
+    if (allowed.includes('robot') && a.form !== 'robot') opts.push({ type: 'robot' }, { type: 'robot' }, { type: 'robot' });
     // variety: avoid repeating a transform already used in this level
-    const fresh = opts.filter((o) => !done.includes(o.type + (o.color ?? '')));
+    const fresh = opts.filter((o) => !done.includes(o.type + (o.color ?? '') + (o.form ?? '')));
     const list = fresh.length ? fresh : opts;
     return list.length ? pick(r, list) : null;
 }
@@ -677,7 +708,7 @@ function makeTray(r: Rng, refs: Placement[], tier: Tier, allowed: ComponentType[
         if (def.rotations) item.dir = tier === 'easy' ? p.dir : (1 as Dir);
         // Paint Booths come unset (the player picks the colour). Keep the old random draws so
         // every seed still produces exactly the same level as before.
-        if (def.colorable && tier !== 'easy' && r() >= 0.5) pick(r, COLORS);
+        if (def.colorable && tier !== 'easy' && r() >= 0.5) pick(r, CLASSIC_COLORS);
         if (p.type === 'teleporter') item.pair = p.pair;
         tray.push(item);
     }
@@ -688,7 +719,7 @@ function makeTray(r: Rng, refs: Placement[], tier: Tier, allowed: ComponentType[
         if (s) s.count++;
         else tray.push({ type: 'redirector', count: 1, dir: 1 });
     }
-    const order = ['redirector', 'launcher', 'fan', 'teleporter', 'copycat', 'paint', 'chonk', 'smol', 'fluff'];
+    const order = ['redirector', 'launcher', 'magnet', 'fan', 'teleporter', 'copycat', 'paint', 'chonk', 'smol', 'fluff', 'antenna', 'wings', 'cloak', 'converter', 'robot', 'armour', 'crown'];
     return tray.sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type) || (a.pair ?? 0) - (b.pair ?? 0));
 }
 

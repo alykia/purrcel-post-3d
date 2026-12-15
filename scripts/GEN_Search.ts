@@ -13,7 +13,7 @@
  * `clearedSteps` is how many placement steps were searched COMPLETELY without finding a
  * solution, so "no solution with fewer than clearedSteps + 1 placements" is proven, nothing more.
  */
-import { COLORS } from './DATA_Cats';
+import { CatColor, CatForm, CLASSIC_COLORS, SPOOKY_FORMS } from './DATA_Cats';
 import { COMPONENTS, ComponentType, Placement } from './DATA_Components';
 import { LevelDef } from './DATA_Levels';
 import { Board } from './SIM_Board';
@@ -42,9 +42,10 @@ export interface SearchResult {
     capped: boolean;
 }
 
-export function variants(type: ComponentType): { dir: Dir; color?: (typeof COLORS)[number] }[] {
+export function variants(type: ComponentType, palette: CatColor[] = CLASSIC_COLORS): { dir: Dir; color?: CatColor; form?: CatForm }[] {
     const def = COMPONENTS[type];
-    if (def.colorable) return COLORS.map((c) => ({ dir: 0 as Dir, color: c }));
+    if (def.colorable) return palette.map((c) => ({ dir: 0 as Dir, color: c }));
+    if (def.formable) return SPOOKY_FORMS.map((f) => ({ dir: 0 as Dir, form: f }));
     const n = def.rotations || 1;
     return Array.from({ length: n }, (_, i) => ({ dir: i as Dir }));
 }
@@ -52,7 +53,7 @@ export function variants(type: ComponentType): { dir: Dir; color?: (typeof COLOR
 export function fmtPiece(p: Placement): string {
     const d = COMPONENTS[p.type];
     const arrow = d.rotations === 4 ? '>v<^'[p.dir] : d.rotations === 2 ? '-|'[p.dir % 2] : '';
-    return `${p.type}${arrow}${p.color ? ':' + p.color : ''}${p.pair !== undefined ? '#' + p.pair : ''}@${p.x},${p.y}`;
+    return `${p.type}${arrow}${p.color ? ':' + p.color : ''}${p.form ? ':' + p.form : ''}${p.pair !== undefined ? '#' + p.pair : ''}@${p.x},${p.y}`;
 }
 
 export function searchSolutions(lv: LevelDef, board: Board, opts: SearchOptions): SearchResult {
@@ -121,7 +122,7 @@ export function searchSolutions(lv: LevelDef, board: Board, opts: SearchOptions)
                     }
                     const type = slot as ComponentType;
                     const rest = new Map(left).set(slot, n - 1);
-                    for (const v of variants(type)) next.push({ cfg: [...cfg, { type, x: tile.x, y: tile.y, dir: v.dir, color: v.color }], left: rest });
+                    for (const v of variants(type, lv.palette)) next.push({ cfg: [...cfg, { type, x: tile.x, y: tile.y, dir: v.dir, ...(v.color ? { color: v.color } : {}), ...(v.form ? { form: v.form } : {}) }], left: rest });
                 }
             }
         }

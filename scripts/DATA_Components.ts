@@ -7,10 +7,28 @@
  * Rule of thumb shown to players: machines with ARROWS send cats where the arrows point,
  * no matter where the cat came from. Machines without arrows keep the cat's direction.
  */
-import { CatColor } from './DATA_Cats';
+import { CatColor, CatForm, Gear } from './DATA_Cats';
 import { Dir } from './SIM_Types';
 
-export type ComponentType = 'redirector' | 'launcher' | 'paint' | 'chonk' | 'copycat' | 'smol' | 'fan' | 'teleporter' | 'fluff';
+export type ComponentType =
+    | 'redirector'
+    | 'launcher'
+    | 'paint'
+    | 'chonk'
+    | 'copycat'
+    | 'smol'
+    | 'fan'
+    | 'teleporter'
+    | 'fluff'
+    // themed machines (worlds 3-6)
+    | 'antenna'
+    | 'wings'
+    | 'cloak'
+    | 'armour'
+    | 'crown'
+    | 'converter'
+    | 'robot'
+    | 'magnet';
 
 export interface ComponentDef {
     type: ComponentType;
@@ -21,6 +39,12 @@ export interface ComponentDef {
     rotations: 0 | 2 | 4;
     /** Has a colour setting (paint machine). */
     colorable: boolean;
+    /** Has a form setting (Supernatural Converter). */
+    formable?: boolean;
+    /** Puts this gear on the cat. */
+    gear?: Gear;
+    /** Turns the cat into this form. */
+    sets?: CatForm;
     /** Tray card accent colour. */
     accent: string;
 }
@@ -98,10 +122,92 @@ export const COMPONENTS: Record<ComponentType, ComponentDef> = {
         colorable: false,
         accent: '#ffc2df',
     },
+    antenna: {
+        type: 'antenna',
+        name: 'Antenna Machine',
+        blurb: 'Gives the cat little alien antennas.',
+        rotations: 0,
+        colorable: false,
+        gear: 'antenna',
+        accent: '#b7f08a',
+    },
+    wings: {
+        type: 'wings',
+        name: 'Bat Wing Machine',
+        blurb: 'Bat wings! Winged cats flutter over water.',
+        rotations: 0,
+        colorable: false,
+        gear: 'wings',
+        accent: '#d48ab0',
+    },
+    cloak: {
+        type: 'cloak',
+        name: 'Cloak Machine',
+        blurb: 'Drapes a dramatic little cloak on the cat.',
+        rotations: 0,
+        colorable: false,
+        gear: 'cloak',
+        accent: '#e2667a',
+    },
+    armour: {
+        type: 'armour',
+        name: 'Armour Forge',
+        blurb: 'Fits the cat with shiny armour.',
+        rotations: 0,
+        colorable: false,
+        gear: 'armour',
+        accent: '#c9d2e0',
+    },
+    crown: {
+        type: 'crown',
+        name: 'Crown Machine',
+        blurb: 'Crowns the cat. All hail.',
+        rotations: 0,
+        colorable: false,
+        gear: 'crown',
+        accent: '#ffd45e',
+    },
+    converter: {
+        type: 'converter',
+        name: 'Supernatural Converter',
+        blurb: 'Vampire, ghost or skeleton. Tap it to pick one.',
+        rotations: 0,
+        colorable: false,
+        formable: true,
+        accent: '#a77de8',
+    },
+    robot: {
+        type: 'robot',
+        name: 'Robot Converter',
+        blurb: 'Rebuilds the cat as a robot cat.',
+        rotations: 0,
+        colorable: false,
+        sets: 'robot',
+        accent: '#9fc6e8',
+    },
+    magnet: {
+        type: 'magnet',
+        name: 'Magnetic Launcher',
+        blurb: 'Flings ROBOT cats 3 tiles. Other cats just walk past.',
+        rotations: 4,
+        colorable: false,
+        accent: '#ff7a6b',
+    },
 };
 
+/** Machines that change how a cat looks (rather than where it goes). */
+export function isTransformer(t: ComponentType): boolean {
+    const d = COMPONENTS[t];
+    return t === 'paint' || t === 'chonk' || t === 'smol' || t === 'fluff' || !!d.gear || !!d.sets || !!d.formable;
+}
+
+/** Machines with a player-picked setting (colour or form). */
+export function isConfigurable(t: ComponentType): boolean {
+    return COMPONENTS[t].colorable || !!COMPONENTS[t].formable;
+}
+
 /** Order machines are introduced in the campaign (and listed in trays). */
-export const COMPONENT_ORDER: ComponentType[] = ['redirector', 'launcher', 'paint', 'chonk', 'copycat', 'smol', 'fan', 'teleporter', 'fluff'];
+export const COMPONENT_ORDER: ComponentType[] = ['redirector', 'launcher', 'paint', 'chonk', 'copycat', 'smol', 'fan', 'teleporter', 'fluff', 'antenna', 'wings', 'cloak', 'converter', 'robot', 'magnet', 'armour', 'crown'];
 
 /** A machine on the board. `dir` is ignored by machines without arrows. */
 export interface Placement {
@@ -110,6 +216,8 @@ export interface Placement {
     y: number;
     dir: Dir;
     color?: CatColor;
+    /** Supernatural Converter setting (unset = it does nothing). */
+    form?: CatForm;
     /** Part of the level: cannot be moved, rotated or removed. */
     fixed?: boolean;
     /** Teleporters: which pair this portal belongs to (0, 1, ...). */
@@ -141,6 +249,8 @@ export const TIMING = {
     copy: 1.0,
     smol: 0.9,
     fluff: 0.9,
+    gear: 0.9,
+    form: 1.0,
     fanSpin: 0.4,
     /** Ticks per tile while floating on a Fan's wind. */
     floatTile: 0.55,

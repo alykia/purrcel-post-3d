@@ -59,6 +59,8 @@ export function validateLevel(lv: LevelDef, opts: ValidateOptions = {}): string[
     errs.push(...trayProblems(lv));
     // The player always picks paint colours: a tray must never hand out a pre-set one.
     if (lv.tray.some((t) => 'color' in t)) errs.push('tray presets a paint colour');
+    if (lv.tray.some((t) => 'form' in t)) errs.push('tray presets a converter form');
+    if (lv.palette) for (const p of all) if (p.color && !lv.palette.includes(p.color)) errs.push(`paint colour ${p.color} is not in the level palette`);
 
     const sol = simulate(board, all);
     if (!sol.outcome.success) errs.push(`reference solution fails: ${sol.outcome.fail?.kind}`);

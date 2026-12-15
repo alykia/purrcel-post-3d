@@ -14,7 +14,8 @@
  *
  * All weights, the campaign curve and the shortcut rules live in DIFFICULTY (below), in one place.
  */
-import { COMPONENTS, Placement } from './DATA_Components';
+import { COMPONENTS, isTransformer, Placement } from './DATA_Components';
+import { catKey } from './DATA_Cats';
 import { LevelDef } from './DATA_Levels';
 import { Board } from './SIM_Board';
 import { searchSolutions } from './GEN_Search';
@@ -97,7 +98,7 @@ export function analyzeDifficulty(lv: LevelDef, opts: { budget?: number; search?
     const W = DIFFICULTY.weights;
 
     const count = (f: (p: Placement) => boolean) => sol.filter(f).length;
-    const transforms = count((p) => p.type === 'paint' || p.type === 'chonk' || p.type === 'smol' || p.type === 'fluff');
+    const transforms = count((p) => isTransformer(p.type));
     const copies = count((p) => p.type === 'copycat');
     const portals = count((p) => p.type === 'teleporter') / 2;
     const aimed = count((p) => COMPONENTS[p.type].rotations > 1);
@@ -105,7 +106,7 @@ export function analyzeDifficulty(lv: LevelDef, opts: { budget?: number; search?
     const startSpots = board.doors.length;
     const startCats = board.doors.reduce((n, d) => n + d.cats.length, 0);
     const delivered = sim.cats.filter((c) => c.end === 'delivered');
-    const outcomes = new Set(delivered.map((c) => JSON.stringify([c.attrs.color, c.attrs.size, !!c.attrs.fluffy, c.box]))).size;
+    const outcomes = new Set(delivered.map((c) => catKey(c.attrs) + '@' + c.box)).size;
 
     // Machines used by cats that came from different start spots (or copies of different cats).
     const rootOf = (id: number): number => {

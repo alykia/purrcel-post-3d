@@ -1,19 +1,36 @@
-# Purrcel Post: cat puzzle
+# Purrcel Post 3D: a cat parcel adventure
 
-A casual puzzle game about a ridiculous cat parcel service. Drop a few machines anywhere on the
-floor, press the **paw** and watch the cats go through your contraption. Every cat must reach the
-right delivery box with the right **colour**, **size** and **floof**.
+A casual 3D puzzle adventure about a ridiculous cat parcel service. Drop a few machines anywhere on
+the floor, press the **paw** and watch squishy mochi cats go through your contraption. Every cat
+must reach the right delivery spot with the right **colour**, **size**, **floof**, **form** and
+**gear** (antennas, wings, cloaks, armour, crowns).
 
-50 handmade and hand-picked campaign levels, then endless generated puzzles (Level 51, 52, ...).
+Six themed worlds, 170 levels in all:
 
-Vite + TypeScript, no framework. A 2D canvas game with a deterministic grid simulation instead of
-physics: the same machines in the same places always give the same result.
+| World | Levels | New in this world | Delivery spot |
+|---|---|---|---|
+| 1 The Cat Workshop | 1-10 (10) | Slide, Paw Launcher, Paint, Chonk, Smol, Copycat | boxes |
+| 2 Past Your Bedtime | 11-25 (15) | Dream Portal, Fluffifier | beds |
+| 3 Space | 26-50 (25) | Antenna Machine, Anti-Gravity Beam, space colours | UFOs |
+| 4 Gothic | 51-80 (30) | Bat Wings, Cloak, Supernatural Converter | coffins |
+| 5 Robot Factory | 81-120 (40) | Robot Converter, Magnetic Launcher | charging stations |
+| 6 Medieval Kingdom | 121-170 (50) | Armour Forge, Crown Machine, Catapult | royal cushions |
+
+Finishing every level of a world opens the next one. Vite + TypeScript + three.js: the board is drawn
+in 3D with a fixed camera, but the rules are a deterministic 2D grid simulation, so the same machines
+in the same places always give the same result. The original 2D prototype is tag `v1-prototype`.
 
 ## Play online
 
-https://alykia.github.io/purrcel-post/ (works on phones; progress is saved in your browser).
+https://alykia.github.io/purrcel-post-3d/ (works on phones; progress is saved in your browser).
 
 To publish a new version there: `npm.cmd run deploy` (builds and pushes to the `gh-pages` branch).
+
+## Music
+
+Drop looping tracks into `public/music/` and they play automatically, crossfading between
+screens: `menu.mp3`, `map.mp3`, `workshop.mp3`, `bedtime.mp3`, `space.mp3`, `gothic.mp3`,
+`robots.mp3`, `medieval.mp3`. Missing files are simply silent. Volume is in Settings.
 
 ## Run it
 
@@ -64,9 +81,13 @@ A level is solved when every box got exactly what it asked for and no cat went i
 
 ## Levels and generation
 
-- `scripts/DATA_Campaign.ts`: the handmade levels (1–12 introduce all nine machines; also 23, 26,
-  38 and the finale, 50) and the campaign list. `scripts/DATA_CampaignGen.ts`: the other 34
-  campaign levels, picked from the generator and frozen, so they never change.
+- `scripts/DATA_WorldLevels.ts`: the adventure. World sizes (`WORLD_SIZE`) and the hand-made levels
+  that teach each world's machines. `scripts/DATA_WorldGen.ts`: the other 147 levels, made by
+  `tools/build-worlds.ts` and frozen, so they never change.
+- Every world starts gentler than the last one ended and climbs to a finale; every fifth level is a
+  breather or a many-cats spectacle, every tenth a mini-boss.
+- `scripts/DATA_Campaign.ts`, `scripts/DATA_CampaignGen.ts`: the 2D prototype's 50 levels, kept as a
+  regression set for `npm.cmd test`. World 1 reuses its teaching levels.
 - `scripts/DATA_Levels.ts`: the level format (layout text, start spots and their cats, box orders,
   tray, fixed machines, hint, difficulty, hidden reference solution). A start spot is an edge door
   (`door(side, at, cats)`) or a cushion inside the board (`pad(x, y, dir, cats)`); all cats set
@@ -90,32 +111,33 @@ A level is solved when every box got exactly what it asked for and no cat went i
 - `scripts/GEN_Validate.ts`: every level (campaign or generated) is run through the real simulation:
   legal placements, the reference solution wins with no strays, an empty board fails, every
   reference machine is needed, the tray is enough.
-- `scripts/GEN_Endless.ts`: endless levels. Level N has a fixed seed and a 10-level rhythm that
-  stays in the medium-to-advanced range (with a breather every few levels, no endless climb);
-  in the game they are generated in a background worker (`web/genWorker.ts`); the generated level is saved, so retrying or reloading never changes it. If generation
-  ever fails, a level from `scripts/DATA_Reserve.ts` (24 pre-validated levels) is used.
 
 ## Tools
 
-- `npm.cmd test`: validates all 50 campaign levels.
+- `npx tsx tools/worlds.ts`: validates the 170 adventure levels with the real simulation.
+- `npx tsx tools/build-worlds.ts`: regenerates `DATA_WorldGen.ts` (about 3 minutes, fixed seeds; names come
+  from `tools/world-names.ts`). Only on purpose: after a plan or generator change it replaces those levels.
+- `npm.cmd test`: validates the original 2D campaign (kept as a regression set).
 - `npx tsx tools/levels.ts --solve [--level N]`: brute-forces levels and counts their solutions.
 - `npx tsx tools/gen.ts --n 300 [--tier medium] [--template teleport] [--seed 1] [--show]`: generator
   bench (success rate, rejects, timing, determinism, variety).
-- `npx tsx tools/difficulty.ts`: scores all 50 campaign levels against the curve and writes
+- `npx tsx tools/difficulty.ts`: scores the 50 prototype levels against the curve and writes
   `docs/difficulty-report.md` (score, band, pieces, makeovers, cats, boxes, shortcuts, validation).
-- `npx tsx tools/endless.ts --n 60`: endless bench (per-slot success, score, time, shortcuts the
-  big search still finds, reserve fallbacks, determinism).
-- `npx tsx tools/build-campaign.ts`: regenerates `DATA_CampaignGen.ts` and `DATA_Reserve.ts` from
-  the `PLAN` in that file (a template, tier, piece range and score band per generated slot).
-  Re-running it replaces the generated campaign levels whenever the generator has changed, so
-  only do it on purpose, then re-run `npm.cmd test` and `tools/difficulty.ts`.
 - In the game, `?dev`: jump to any level, place and run the reference solution, generate by seed /
   tier / template, batch-validate 50 generated puzzles.
 
 ## Code map
 
-- `scripts/` (no DOM, shared by the game and the tools): `DATA_*` data, `SIM_Board.ts` layout
-  parsing and placement rules, `SIM_Run.ts` the simulation, `GEN_*` generation and validation.
-- `web/game.ts` level flow, input, HUD, hints, saving. `web/render.ts` board drawing and playback.
-  `web/catArt.ts` the cats. `web/machineArt.ts` floor, boxes and machines. `web/fx.ts` particles.
-  `web/audio.ts` synthesized sounds.
+- `scripts/` (no DOM, shared by the game and the tools): `DATA_*` data (`DATA_Worlds.ts` worlds
+  and themes, `DATA_WorldLevels.ts` the adventure), `SIM_Board.ts` layout parsing and placement
+  rules, `SIM_Run.ts` the simulation, `GEN_*` generation and validation.
+- `web/game.ts` level flow, input, HUD, hints. `web/screens.ts` main menu, world map, level paths,
+  pause, settings, credits. `web/progress.ts` saves (and migration from the 2D prototype).
+- `web/view3d/`: `scene.ts` the 3D board, `catRig.ts` the mochi cat (moods, poses, accessories),
+  `fur.ts` the fluffy coat,
+  `machines.ts` machines, `gear.ts` accessories, `dioramas.ts` menu and map islands,
+  `thumbs.ts` 3D icons for the order card and tray, `assets.ts` model loading.
+- `web/render.ts` playback timing and the 2D overlay (trajectories, labels). `web/fx.ts`
+  particles. `web/audio.ts` synthesized sounds. `web/music.ts` optional music files.
+- `public/models/`: the mochi cat and one kit per world, built by Astra in Blender (sources and
+  briefs are kept locally, not in this repo). A world without its kit falls back to the Workshop kit and code shapes.

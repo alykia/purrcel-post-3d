@@ -23,6 +23,11 @@
  *     (which then reacts as usual). Landing on a puddle = wet; blown off the board = lost.
  *   - Teleporter: the cat vanishes and pops out of the other portal of the same pair, carrying
  *     on in the same direction. A portal without its twin on the board does nothing.
+ *   - Gear machines (Antenna, Bat Wing, Cloak, Armour Forge, Crown): put that gear on the cat
+ *     (a cat already wearing it comes out unchanged). Winged cats flutter over puddles.
+ *   - Supernatural Converter: sets the form the player picked (vampire / ghost / skeleton);
+ *     unset, it does nothing. Robot Converter: the cat becomes a robot cat.
+ *   - Magnetic Launcher: like a Paw Launcher, but only for robot cats; other cats walk on.
  *   - Box: the cat hops in. It counts if the box still wants a cat exactly like it.
  *   - Cats never block each other.
  *
@@ -32,8 +37,8 @@
  * The same code also runs "probes" for the trajectory preview: one virtual cat that starts on a
  * machine as if it had just arrived there (see simulate's opts.probe).
  */
-import { CatAttrs, CatColor, SIZES, sizeDown, sizeUp } from './DATA_Cats';
-import { FAN_RANGE, LAUNCH_DISTANCE, MAX_CATS, MAX_TICKS, Placement, TIMING, copyExits, ComponentType } from './DATA_Components';
+import { CatAttrs, CatColor, catKey, CatForm, Gear, hasGear, SIZES, sizeDown, sizeUp, withGear } from './DATA_Cats';
+import { COMPONENTS, FAN_RANGE, LAUNCH_DISTANCE, MAX_CATS, MAX_TICKS, Placement, TIMING, copyExits, ComponentType } from './DATA_Components';
 import { Board, BoardBox } from './SIM_Board';
 import { Dir, DX, DY } from './SIM_Types';
 
@@ -93,6 +98,11 @@ export type EventType =
     | 'smol'
     | 'smolmin'
     | 'fluff'
+    | 'gear'
+    | 'gearmax'
+    | 'form'
+    | 'flutter'
+    | 'magnet'
     | 'fan'
     | 'warp'
     | 'warpout'
@@ -114,9 +124,13 @@ export interface SimEvent {
     color?: CatColor;
     dir?: Dir;
     box?: string;
+    gear?: Gear;
+    form?: CatForm;
+    /** The machine type that caused the event (machines that share an event, e.g. gear). */
+    machine?: ComponentType;
 }
 
-export type FailKind = 'color' | 'tooSmall' | 'tooBig' | 'colorSize' | 'fluff' | 'overfull' | 'wrongBox' | 'bonk' | 'wet' | 'lost' | 'loop' | 'missing';
+export type FailKind = 'color' | 'tooSmall' | 'tooBig' | 'colorSize' | 'fluff' | 'form' | 'gear' | 'overfull' | 'wrongBox' | 'bonk' | 'wet' | 'lost' | 'loop' | 'missing';
 
 export interface Fail {
     kind: FailKind;
@@ -250,9 +264,15 @@ export function simulate(board: Board, placements: Placement[], opts: SimOptions
                     if (m.dir !== dir) ev('slide', { dir: m.dir });
                     dir = m.dir;
                     return true;
+                case 'magnet':
+                    if (attrs.form !== 'robot') {
+                        ev('magnet', {});
+                        return true; // not magnetic: walks straight over
+                    }
+                // falls through: robot cats get launched
                 case 'launcher': {
                     // Launchers bopping a cat back and forth forever.
-                    const state = `L${x},${y},${m.dir},${attrs.color},${attrs.size}`;
+                    const state = `L${x},${y},${m.dir},${catKey(attrs)}`;
                     if (seen.has(state) || t > MAX_TICKS) {
                         ev('loop');
                         mood('dizzy', 99);
@@ -261,9 +281,9 @@ export function simulate(board: Board, placements: Placement[], opts: SimOptions
                     }
                     seen.add(state);
                     dir = m.dir;
-                    ev('windup', { dir });
+                    ev('windup', { dir, machine: m.type });
                     move('hold', TIMING.launchWindup, x, y);
-                    ev('bop', { dir });
+                    ev('bop', { dir, machine: m.type });
                     const lx = x + DX[dir] * LAUNCH_DISTANCE;
                     const ly = y + DY[dir] * LAUNCH_DISTANCE;
                     const lt = board.tile(lx, ly);
@@ -283,7 +303,7 @@ export function simulate(board: Board, placements: Placement[], opts: SimOptions
                         finish('bonk');
                         return false;
                     }
-                    if (lt === 'puddle') {
+                    if (lt === 'puddle' && !hasGear(attrs, 'wings')) {
                         ev('splash');
                         mood('grumpy', 99);
                         finish('wet');
@@ -328,8 +348,36 @@ export function simulate(board: Board, placements: Placement[], opts: SimOptions
                     mood('happy', 2.5);
                     return true;
                 }
+                case 'antenna':
+                case 'wings':
+                case 'cloak':
+                case 'armour':
+                case 'crown': {
+                    const g = COMPONENTS[m.type].gear!;
+                    const had = hasGear(attrs, g);
+                    ev(had ? 'gearmax' : 'gear', { gear: g, machine: m.type });
+                    move('hold', TIMING.gear, x, y, m.type);
+                    if (!had) Object.assign(attrs, withGear(attrs, g));
+                    mood(had ? 'grumpy' : 'surprised', 2.2);
+                    return true;
+                }
+                case 'converter':
+                case 'robot': {
+                    const f = m.type === 'robot' ? 'robot' : m.form;
+                    if (!f) {
+                        ev('form', { machine: m.type });
+                        move('hold', TIMING.form * 0.6, x, y, m.type);
+                        mood('confused', 1.2);
+                        return true;
+                    }
+                    ev('form', { form: f, machine: m.type });
+                    move('hold', TIMING.form, x, y, m.type);
+                    attrs.form = f;
+                    mood('surprised', 1.6);
+                    return true;
+                }
                 case 'fan': {
-                    const state = `F${x},${y},${m.dir},${attrs.color},${attrs.size},${!!attrs.fluffy}`;
+                    const state = `F${x},${y},${m.dir},${catKey(attrs)}`;
                     if (seen.has(state) || t > MAX_TICKS) {
                         ev('loop');
                         mood('dizzy', 99);
@@ -370,7 +418,7 @@ export function simulate(board: Board, placements: Placement[], opts: SimOptions
                         finish('lost');
                         return false;
                     }
-                    if (stop === 'land' && board.tile(x, y) === 'puddle') {
+                    if (stop === 'land' && board.tile(x, y) === 'puddle' && !hasGear(attrs, 'wings')) {
                         ev('splash');
                         mood('grumpy', 99);
                         finish('wet');
@@ -412,7 +460,7 @@ export function simulate(board: Board, placements: Placement[], opts: SimOptions
 
         for (let guard = 0; guard < 1000; guard++) {
             // Same tile, direction and looks as before: this cat will go round forever.
-            const state = `${x},${y},${dir},${attrs.color},${attrs.size}`;
+            const state = `${x},${y},${dir},${catKey(attrs)}`;
             if (seen.has(state) || t > MAX_TICKS) {
                 ev('loop');
                 mood('dizzy', 99);
@@ -436,6 +484,13 @@ export function simulate(board: Board, placements: Placement[], opts: SimOptions
                 mood('dazed', 99, t - TIMING.bump * 0.6);
                 finish('bonk');
                 return track;
+            }
+            if (tile === 'puddle' && hasGear(attrs, 'wings')) {
+                // Winged cats flutter across water.
+                if (board.tile(x, y) !== 'puddle') ev('flutter', { x: nx, y: ny }, t + 0.3);
+                move('walk', TIMING.walk, nx, ny);
+                if (!arrive()) return track;
+                continue;
             }
             if (tile === 'puddle') {
                 ev('splash', { x: nx, y: ny }, t + TIMING.splash * 0.35);
@@ -508,8 +563,8 @@ export function simulate(board: Board, placements: Placement[], opts: SimOptions
 }
 
 /** Does a delivered cat match an order line? */
-export function wantMatches(w: { color: CatColor; size: string; fluffy?: boolean }, a: CatAttrs): boolean {
-    return w.color === a.color && w.size === a.size && !!w.fluffy === !!a.fluffy;
+export function wantMatches(w: { color: CatColor; size: string; fluffy?: boolean; form?: CatForm; gear?: Gear[] }, a: CatAttrs): boolean {
+    return catKey(w) === catKey(a);
 }
 
 function classifyWrong(board: Board, d: Delivery): FailKind {
@@ -519,7 +574,11 @@ function classifyWrong(board: Board, d: Delivery): FailKind {
     if (board.boxes.some((b) => b !== d.box && b.wants.some((w) => wantMatches(w, a)))) return 'wrongBox';
     const w = wants[0];
     if (!w) return 'overfull';
-    if (w.color === a.color && w.size === a.size) return 'fluff';
+    if (w.color === a.color && w.size === a.size) {
+        if ((w.form ?? '') !== (a.form ?? '')) return 'form';
+        if ((w.gear ?? []).join() !== (a.gear ?? []).join()) return 'gear';
+        return 'fluff';
+    }
     const sizeCmp = SIZES.indexOf(a.size) - SIZES.indexOf(w.size);
     const colorOk = w.color === a.color;
     if (colorOk && sizeCmp < 0) return 'tooSmall';
