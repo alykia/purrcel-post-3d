@@ -20,6 +20,8 @@ export const ICONS = {
     lock: svg('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
     paw: `<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><ellipse cx="12" cy="15.5" rx="5" ry="4.2"/><circle cx="5.5" cy="10" r="2.2"/><circle cx="9.5" cy="6" r="2.3"/><circle cx="14.5" cy="6" r="2.3"/><circle cx="18.5" cy="10" r="2.2"/></svg>`,
     arrow: svg('<path d="M4 12h15"/><path d="m13 6 6 6-6 6"/>'),
+    note: svg('<path d="M9 18V6l11-2.5v12"/><circle cx="6.2" cy="18" r="2.8" fill="currentColor"/><circle cx="17.2" cy="15.5" r="2.8" fill="currentColor"/>'),
+    sparkle: svg('<path d="M11 4.5c.9 4.6 2.4 6.1 7 7-4.6.9-6.1 2.4-7 7-.9-4.6-2.4-6.1-7-7 4.6-.9 6.1-2.4 7-7z" fill="currentColor"/><path d="M19 3v4M17 5h4M19.5 17v3M18 18.5h3"/>'),
     burger: svg('<path d="M4.5 7h15M4.5 12h15M4.5 17h15"/>'),
     back: svg('<path d="M15 5l-7 7 7 7"/>'),
     home: svg('<path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/>'),

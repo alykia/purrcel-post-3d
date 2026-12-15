@@ -41,6 +41,8 @@ export interface CatPose {
     breathe: boolean;
     /** Sitting in a destination (head and ears show). */
     inBox?: boolean;
+    /** Leaning back to look up at the camera (radians). */
+    tilt?: number;
     /** Curled up asleep (bedtime beds). */
     sleepy?: boolean;
 }
@@ -337,6 +339,12 @@ export class CatRig {
         }
     }
 
+    /** Put something on this cat that was modelled around it (the courier's hat and bag). */
+    wear(o: THREE.Object3D): void {
+        o.traverse((n) => ((n.userData as { gear?: boolean }).gear = true));
+        this.cur?.root.add(o);
+    }
+
     /** Pose for this frame. */
     update(p: CatPose, time: number, dt: number): void {
         this.setAttrs(p.attrs);
@@ -358,7 +366,7 @@ export class CatRig {
         if (v.coat && this.fluffy) this.ruffle(v.coat, p, time, dt);
         // tilt: belly slides pitch forward, flights roll / tumble
         const bellyPitch = p.belly * 0.2;
-        this.inner.rotation.set(bellyPitch + (p.belly > 0 ? Math.abs(p.rot) * 0.6 : 0), 0, p.belly > 0 ? 0 : -p.rot * 0.9);
+        this.inner.rotation.set(bellyPitch - (p.tilt ?? 0) + (p.belly > 0 ? Math.abs(p.rot) * 0.6 : 0), 0, p.belly > 0 ? 0 : -p.rot * 0.9);
         if (p.inBox) this.inner.position.y -= 0.06;
         // limbs
         const rest = (o: THREE.Object3D | null) => {

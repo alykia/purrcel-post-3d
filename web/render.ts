@@ -52,6 +52,8 @@ export interface ViewState {
     /** Probe runs from the selected / dragged directional machine (edit mode only). */
     trajectory: { x: number; y: number; sims: SimResult[] } | null;
     fails: Fail[] | null;
+    /** The run failed and its result is showing: red alert. */
+    alarm?: boolean;
     /** Seconds since the waiting cat at door i was tapped. */
     doorPoke: number[];
 }
@@ -505,7 +507,7 @@ export class BoardView {
             if (got >= want && !wrong) boxDone.add(box.id);
         }
 
-        this.three!.render({ time: st.time, dt, grid: this.gridA, machines, cats, markers, boxBump, boxDone, playing, shake: this.reducedMotion ? 0 : this.shake });
+        this.three!.render({ time: st.time, dt, grid: this.gridA, machines, cats, markers, boxBump, boxDone, playing, shake: this.reducedMotion ? 0 : this.shake, alarm: st.alarm });
         this.shake = Math.max(0, this.shake - dt * 30);
 
         // overlays: trajectory preview, badges, failure rings, effects
@@ -523,8 +525,11 @@ export class BoardView {
             for (const f of st.fails) {
                 const c = this.cellCenter(f.x, f.y);
                 const pulse = 0.5 + 0.5 * Math.sin(st.time * 6);
-                ctx.strokeStyle = `rgba(235,70,80,${0.5 + 0.5 * pulse})`;
-                ctx.lineWidth = Math.max(2.5, S * 0.06);
+                // the first fail is the one the message is about: its tile glows, its cat sees stars
+                if (f === st.fails[0]) this.drawFailSpot(c.x, c.y, pulse);
+                if (f.cat !== undefined && (f.kind === 'bonk' || f.kind === 'loop')) this.drawStars(c.x, c.y, this.reducedMotion ? 0 : st.time);
+                ctx.strokeStyle = `rgba(229,52,66,${0.65 + 0.35 * pulse})`;
+                ctx.lineWidth = Math.max(3, S * 0.07);
                 ctx.beginPath();
                 ctx.ellipse(c.x, c.y, S * (0.5 + 0.06 * pulse), S * (0.44 + 0.05 * pulse), 0, 0, TAU);
                 ctx.stroke();
@@ -532,6 +537,53 @@ export class BoardView {
         }
         this.fx.update(dt);
         this.fx.draw(ctx);
+    }
+
+    /** A red glow over the tile where the run went wrong. */
+    private drawFailSpot(x: number, y: number, pulse: number): void {
+        const ctx = this.ctx;
+        const R = Math.max(this.Sx, this.Sy) * 0.62;
+        const g = ctx.createRadialGradient(x, y, R * 0.2, x, y, R);
+        g.addColorStop(0.35, 'rgba(255,50,62,0)');
+        g.addColorStop(0.72, `rgba(255,50,62,${0.34 + 0.16 * pulse})`);
+        g.addColorStop(1, 'rgba(255,60,70,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(x, y, R, R, 0, 0, TAU);
+        ctx.fill();
+    }
+
+    /** Three little stars circling over a dizzy head. */
+    private drawStars(x: number, y: number, time: number): void {
+        const ctx = this.ctx;
+        const S = this.S;
+        const cy = y - S * 0.82;
+        const rx = S * 0.36;
+        const ry = S * 0.1;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+        ctx.lineWidth = Math.max(1.5, S * 0.028);
+        ctx.beginPath();
+        ctx.ellipse(x, cy, rx, ry, 0, 0, TAU);
+        ctx.stroke();
+        for (let i = 0; i < 3; i++) {
+            const a = time * 2.6 + (i * TAU) / 3 - Math.PI / 2;
+            const r = S * (0.1 + 0.025 * Math.sin(a));
+            ctx.beginPath();
+            for (let k = 0; k < 10; k++) {
+                const q = (k * Math.PI) / 5 - Math.PI / 2;
+                const rr = k % 2 ? r * 0.48 : r;
+                ctx[k ? 'lineTo' : 'moveTo'](x + Math.cos(a) * rx + Math.cos(q) * rr, cy + Math.sin(a) * ry + Math.sin(q) * rr);
+            }
+            ctx.closePath();
+            ctx.lineJoin = 'round';
+            ctx.lineWidth = Math.max(2, S * 0.045);
+            ctx.strokeStyle = '#b87a10';
+            ctx.stroke();
+            ctx.fillStyle = '#ffd23f';
+            ctx.fill();
+        }
+        ctx.restore();
     }
 
     // ------------------------------------------------------------------ edit overlays

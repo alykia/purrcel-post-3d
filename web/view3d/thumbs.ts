@@ -114,16 +114,34 @@ export class Thumbs {
         return c;
     }
 
+    /** Any small scene as a picture of w x h CSS px (the toolbox, the cats' shelf). */
+    picture(scene: THREE.Scene, cam: THREE.Camera, w: number, h: number): HTMLCanvasElement {
+        const r = this.renderer;
+        const dpr = Math.min(3, window.devicePixelRatio || 1);
+        const out = document.createElement('canvas');
+        out.width = Math.round(w * dpr);
+        out.height = Math.round(h * dpr);
+        r.setSize(out.width, out.height, false);
+        r.shadowMap.enabled = true;
+        r.shadowMap.type = THREE.PCFShadowMap;
+        r.render(scene, cam);
+        out.getContext('2d')!.drawImage(r.domElement, 0, 0);
+        r.setSize(RES, RES, false);
+        // only the lights own anything here: the pieces share their geometry with the kits
+        scene.traverse((o) => (o as THREE.DirectionalLight).isDirectionalLight && (o as THREE.DirectionalLight).dispose());
+        return out;
+    }
+
     /** A cat icon: three-quarter front view so the round face reads. */
-    cat(attrs: CatAttrs, mood: Mood | null = null): HTMLCanvasElement | null {
+    cat(attrs: CatAttrs, mood: Mood | null = null, heading = 0.35): HTMLCanvasElement | null {
         if (!model('mochi-cat')) return null;
-        const key = `cat|${catKey(attrs)}|${mood ?? ''}|${this.generation}`;
+        const key = `cat|${catKey(attrs)}|${mood ?? ''}|${heading}|${this.generation}`;
         const hit = this.cache.get(key);
         if (hit) return hit;
         if (!this.rig) this.rig = new CatRig();
         const rig = this.rig;
         // Settle the pose (heading easing, face cell) with a few updates.
-        const pose = { key: 'thumb', X: 0, Y: 0, Z: 0, heading: 0.35, attrs, bob: 0, walk: 0, mood, squash: 0, rot: 0, alpha: 1, seed: 1.3, scale: 1, belly: 0, air: false, breathe: false };
+        const pose = { key: 'thumb', X: 0, Y: 0, Z: 0, heading, attrs, bob: 0, walk: 0, mood, squash: 0, rot: 0, alpha: 1, seed: 1.3, scale: 1, belly: 0, air: false, breathe: false };
         for (let i = 0; i < 40; i++) rig.update(pose, 2 + i * 0.05, 0.05);
         // Frame on the cat's size so small cats look small and big ones big, like the board.
         const box = new THREE.Box3().setFromObject(rig.root);

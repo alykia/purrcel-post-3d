@@ -1,6 +1,6 @@
 /**
- * Screens: the main menu, the world map, each world's level path, and the shared pause,
- * settings, credits and world-complete cards. The 3D stage (MenuStage) draws the dioramas behind
+ * Screens: the main menu, the world map, each world's level grid, the new-world moment, the
+ * credits, and the shared pause and settings cards. The 3D stage (MenuStage) draws the dioramas behind
  * the menus; the game screen draws the board. Everything here is DOM over the 3D canvas.
  */
 import { WorldDef, WORLDS } from '../scripts/DATA_Worlds';
@@ -10,14 +10,33 @@ import { ICONS } from './icons';
 import { Music } from './music';
 import { Progress, worldFor } from './progress';
 import { MenuStage } from './view3d/dioramas';
+import type { Thumbs } from './view3d/thumbs';
+import { loadUi, paintNapCat, paintPillow, paintToolbox } from './view3d/uiArt';
 
-export type ScreenId = 'menu' | 'map' | 'world' | 'game';
+export type ScreenId = 'menu' | 'map' | 'world' | 'arrive' | 'credits' | 'game';
+
+/** The credits, line by line; a cat under balloons sails by between some of them. */
+const CREDITS: ([small: string, big: string] | 'cat')[] = [
+    ['a cat parcel adventure', 'Purrcel Post'],
+    'cat',
+    ['Game design & direction', 'The Purrcel Post team'],
+    ['Code', 'Claude (Anthropic)'],
+    'cat',
+    ['3D art', 'Astra 6.3 in Blender'],
+    ['Built with', 'three.js, Vite, TypeScript'],
+    'cat',
+    ['Sounds', 'Made in code, live'],
+    ['No cats were harmed.', 'Several were mildly offended.'],
+    'cat',
+];
 
 export interface ScreenHost {
     prog: Progress;
     sfx: Sfx;
     music: Music;
     stage: MenuStage | null;
+    /** Draws the 3D pieces used as pictures (null without WebGL). */
+    thumbs: Thumbs | null;
     /** Open level n in the game screen. */
     playLevel(n: number): void;
     /** Settings changed (volumes, effects). */
@@ -35,6 +54,16 @@ export class Screens {
     private world: WorldDef = WORLDS[0];
     private settingsFrom: 'menu' | 'pause' = 'menu';
     private pendingReveal: number | null = null;
+    /** Map: the island the courier stands at. */
+    private mapPick = 0;
+    /** Level grid: the level the Play button opens. */
+    private levelPick = 1;
+    /** New world: the one that just opened (null = the whole adventure is done). */
+    private arriving: WorldDef | null = null;
+    /** Credits: the screen to go back to, how far they rolled, and when they may roll on by themselves. */
+    private creditsFrom: ScreenId = 'menu';
+    private roll = 0;
+    private rollFrom = 0;
 
     constructor(private host: ScreenHost) {
         this.bind();
@@ -48,14 +77,16 @@ export class Screens {
             h.sfx.tap();
         };
         $('btnMenuWorlds').querySelector('.ic')!.innerHTML = ICONS.map;
-        $('btnMenuSettings').innerHTML = ICONS.gear;
-        $('btnMenuCredits').innerHTML = ICONS.heart;
+        $('btnMenuSettings').querySelector('.ic')!.innerHTML = ICONS.gear;
+        $('btnCloseCredits').innerHTML = ICONS.back;
+        $('mapCard').querySelector('.goDisc')!.innerHTML = ICONS.arrow;
+        $('wdTick').innerHTML = ICONS.check;
+        document.querySelectorAll<HTMLElement>('.setIcon').forEach((e) => (e.innerHTML = ICONS[e.dataset.icon as keyof typeof ICONS]));
         $('btnMapHome').innerHTML = ICONS.home;
         $('btnMapSettings').innerHTML = ICONS.gear;
         $('btnWorldBack').innerHTML = ICONS.back;
         $('btnWorldSettings').innerHTML = ICONS.gear;
-        $('btnWinMap').innerHTML = ICONS.map;
-        for (const [id, icon] of [['btnPauseWorld', ICONS.paw], ['btnPauseMap', ICONS.map], ['btnPauseMenu', ICONS.home], ['btnPauseSettings', ICONS.gear]]) $(id).querySelector('.ic')!.innerHTML = icon;
+        for (const [id, icon] of [['btnRestart', ICONS.reset], ['btnPauseWorld', ICONS.paw], ['btnPauseMap', ICONS.map], ['btnPauseSettings', ICONS.gear]]) $(id).querySelector('.ic')!.innerHTML = icon;
 
         $('btnMenuPlay').addEventListener('click', () => {
             h.sfx.unlock();
@@ -80,13 +111,27 @@ export class Screens {
             tap();
             this.openSettings('menu');
         });
-        $('btnMenuCredits').addEventListener('click', () => {
+        $('btnCredits').addEventListener('click', () => {
             tap();
-            $('credits').classList.remove('hidden');
+            h.prog.save();
+            $('settings').classList.add('hidden');
+            this.showCredits();
         });
         $('btnCloseCredits').addEventListener('click', () => {
             tap();
-            $('credits').classList.add('hidden');
+            this.leaveCredits();
+        });
+        $('creditsRoll').addEventListener('pointerdown', () => (this.rollFrom = performance.now() + 2500));
+        $('creditsRoll').addEventListener('wheel', () => (this.rollFrom = performance.now() + 1500), { passive: true });
+        $('mapCard').addEventListener('click', () => {
+            tap();
+            this.showWorld(WORLDS[this.mapPick]);
+        });
+        $('btnLevelPlay').addEventListener('click', () => {
+            h.sfx.unlock();
+            h.music.unlock();
+            h.sfx.boop();
+            h.playLevel(this.levelPick);
         });
         $('btnMapHome').addEventListener('click', () => {
             tap();
@@ -118,12 +163,6 @@ export class Screens {
             h.leaveLevel();
             this.showMap();
         });
-        $('btnPauseMenu').addEventListener('click', () => {
-            tap();
-            $('pause').classList.add('hidden');
-            h.leaveLevel();
-            this.showMenu();
-        });
         $('btnPauseSettings').addEventListener('click', () => {
             tap();
             $('pause').classList.add('hidden');
@@ -134,12 +173,12 @@ export class Screens {
         const sfx = $<HTMLInputElement>('setSfx');
         music.addEventListener('input', () => {
             h.prog.settings.music = Number(music.value) / 100;
-            music.style.setProperty('--v', `${music.value}%`);
+            showVolume(music);
             h.applySettings();
         });
         sfx.addEventListener('input', () => {
             h.prog.settings.sfx = Number(sfx.value) / 100;
-            sfx.style.setProperty('--v', `${sfx.value}%`);
+            showVolume(sfx);
             h.applySettings();
         });
         sfx.addEventListener('change', () => h.sfx.meow(1, 'happy'));
@@ -177,17 +216,14 @@ export class Screens {
             if (this.settingsFrom === 'pause') $('pause').classList.remove('hidden');
         });
         // world complete
-        $('btnWdMap').addEventListener('click', () => {
-            tap();
-            $('worldDone').classList.add('hidden');
-            h.leaveLevel();
-            this.showMap();
-        });
         $('btnWdGo').addEventListener('click', () => {
             tap();
-            $('worldDone').classList.add('hidden');
-            h.leaveLevel();
-            this.showMap();
+            const w = this.arriving;
+            if (!w) return this.showMap();
+            // it has had its big entrance: no second one on the map
+            h.prog.revealed.add(w.id);
+            h.prog.save();
+            this.showWorld(w);
         });
         // tap the menu diorama (not a button): the cats jump and meow
         $('menuScreen').addEventListener('pointerdown', (e) => {
@@ -218,11 +254,10 @@ export class Screens {
     back(): void {
         const open = (id: string) => !$(id).classList.contains('hidden');
         if (open('settings')) $('btnCloseSettings').click();
-        else if (open('credits')) $('btnCloseCredits').click();
-        else if (open('worldDone')) $('btnWdMap').click();
         else if (open('pause')) $('btnPauseWorld').click();
         else if (this.screen === 'game') $('btnLevels').click();
-        else if (this.screen === 'world') this.showMap();
+        else if (this.screen === 'credits') this.leaveCredits();
+        else if (this.screen === 'world' || this.screen === 'arrive') this.showMap();
         else if (this.screen === 'map') this.showMenu();
     }
 
@@ -233,6 +268,8 @@ export class Screens {
         $('menuScreen').classList.toggle('hidden', id !== 'menu');
         $('mapScreen').classList.toggle('hidden', id !== 'map');
         $('worldScreen').classList.toggle('hidden', id !== 'world');
+        $('arriveScreen').classList.toggle('hidden', id !== 'arrive');
+        $('creditsScreen').classList.toggle('hidden', id !== 'credits');
         if (id !== 'menu') this.guard();
         if (!same) flash();
     }
@@ -247,7 +284,7 @@ export class Screens {
         if (!p.fresh()) {
             const n = p.continueLevel();
             const w = worldFor(n);
-            $('menuContinueSub').textContent = `World ${w.number} · Level ${n - WORLD_START[w.id] + 1}: ${WORLD_LEVELS[n - 1]?.name ?? ''}`;
+            $('menuContinueSub').textContent = `World ${w.number} · Level ${n - WORLD_START[w.id] + 1}`;
         } else $('menuContinueSub').textContent = '';
         this.layout();
     }
@@ -259,11 +296,10 @@ export class Screens {
         this.host.music.play('map');
         // a world that just opened gets its cloud puffed away once
         const toReveal = WORLDS.findIndex((w) => p.worldUnlocked(w) && !p.revealed.has(w.id));
-        this.host.stage?.showMap((w) => !p.worldUnlocked(w) || (toReveal >= 0 && w === WORLDS[toReveal]));
         this.pendingReveal = toReveal >= 0 ? toReveal : null;
-        this.buildMapLabels();
-        // open on the world to play (or the one about to open)
-        this.scrollMapTo(this.pendingReveal ?? worldFor(p.continueLevel()).number - 1, false);
+        this.mapPick = this.pendingReveal ?? worldFor(p.continueLevel()).number - 1;
+        this.host.stage?.showMap((w) => !p.worldUnlocked(w) || (toReveal >= 0 && w === WORLDS[toReveal]), this.mapPick);
+        this.buildMap();
         if (this.pendingReveal !== null) {
             const i = this.pendingReveal;
             setTimeout(() => {
@@ -272,74 +308,66 @@ export class Screens {
                 p.revealed.add(WORLDS[i].id);
                 p.save();
                 this.host.sfx.unlockFanfare();
-                this.buildMapLabels(i);
+                this.buildMap();
             }, 650);
         }
     }
 
-    private scrollMapTo(i: number, smooth: boolean): void {
-        const st = this.host.stage;
-        if (!st) return;
-        const box = $('mapScroll');
-        box.scrollTo({ top: st.islandAt(i).y - box.clientHeight * 0.48, behavior: smooth ? 'smooth' : 'auto' });
-        st.setScroll(box.scrollTop);
-    }
-
-    private buildMapLabels(unlocking = -1): void {
+    /** The islands' tap areas with their lock or tick, and the card about the chosen world. */
+    private buildMap(): void {
         const box = $('mapLabels');
         box.innerHTML = '';
         const st = this.host.stage;
-        if (!st) return;
-        box.style.height = `${st.mapHeight}px`;
         const p = this.host.prog;
-        const cont = p.continueLevel();
         WORLDS.forEach((w, i) => {
-            const pos = st.islandAt(i);
-            const open = p.worldUnlocked(w) && (p.revealed.has(w.id) || i === unlocking);
+            const open = p.worldUnlocked(w) && p.revealed.has(w.id);
+            // without 3D there are no islands: a plain column of names
+            const pos = st ? st.islandAt(i) : { x: window.innerWidth / 2, y: 90 + (5 - i) * 84, d: 150 };
             const el = document.createElement('button');
-            el.className = 'island';
+            el.className = `island${open ? '' : ' locked'}${i === this.mapPick ? ' current' : ''}`;
             el.style.left = `${pos.x}px`;
             el.style.top = `${pos.y}px`;
-            el.style.setProperty('--wc', w.theme.accent === '#ffd36b' || w.theme.accent === '#ffcf6b' || w.theme.accent === '#ffcf4a' ? w.theme.frame : w.theme.accent);
-            el.classList.toggle('locked', !open);
-            el.classList.toggle('current', open && cont >= WORLD_START[w.id] && cont < WORLD_START[w.id] + p.levelsOf(w).length);
-            el.classList.toggle('unlocking', i === unlocking);
+            el.style.width = `${pos.d}px`;
+            el.style.height = `${pos.d * 0.86}px`;
             el.setAttribute('aria-label', `World ${w.number}: ${w.name}${open ? '' : ' (locked)'}`);
-            const tag = document.createElement('div');
-            tag.className = 'islandTag';
-            const n = p.doneCount(w);
-            const total = p.levelsOf(w).length;
-            tag.innerHTML = `<small>World ${w.number}</small><b>${open ? w.name : '???'}</b><div class="meter"><i style="--p:${(n / total) * 100}%"></i>${open ? `${n}/${total}` : ICONS.lock}</div>`;
-            const meterSvg = tag.querySelector('.meter svg') as SVGElement | null;
-            if (meterSvg) {
-                meterSvg.setAttribute('width', '14');
-                meterSvg.setAttribute('height', '14');
+            if (!st) {
+                el.classList.add('flat');
+                el.style.width = '250px';
+                el.style.height = '58px';
+                el.textContent = open ? w.name : '???';
             }
-            el.appendChild(tag);
-            if (!open) {
-                const lock = document.createElement('i');
-                lock.className = 'lockBadge';
-                lock.innerHTML = ICONS.lock;
-                el.appendChild(lock);
-            } else if (p.worldDone(w)) {
-                const d = document.createElement('i');
-                d.className = 'doneBadge';
-                d.innerHTML = ICONS.check;
-                el.appendChild(d);
+            if (!open || p.worldDone(w)) {
+                const b = document.createElement('i');
+                b.className = open ? 'doneBadge' : 'lockBadge';
+                b.innerHTML = open ? ICONS.check : ICONS.lock;
+                el.appendChild(b);
             }
             el.addEventListener('click', () => {
                 this.host.sfx.unlock();
                 this.host.music.unlock();
                 if (!open) {
                     this.host.sfx.deny();
-                    el.animate([{ transform: 'translate(-50%,-50%)' }, { transform: 'translate(-54%,-50%)' }, { transform: 'translate(-46%,-50%)' }, { transform: 'translate(-50%,-50%)' }], { duration: 280 });
+                    el.animate([{ translate: '0' }, { translate: '-5px' }, { translate: '5px' }, { translate: '0' }], { duration: 280 });
                     return;
                 }
                 this.host.sfx.tap();
-                this.showWorld(w);
+                // a first tap sends the courier there, a second one goes in
+                if (i === this.mapPick) return this.showWorld(w);
+                this.mapPick = i;
+                st?.choose(i);
+                this.buildMap();
             });
             box.appendChild(el);
         });
+        const w = WORLDS[this.mapPick];
+        const n = p.doneCount(w);
+        const total = p.levelsOf(w).length;
+        $('mapName').textContent = w.name;
+        $('mapCount').textContent = `${n}/${total}`;
+        const card = $('mapCard');
+        card.style.setProperty('--wc', w.theme.frame);
+        card.style.setProperty('--p', `${(n / total) * 100}%`);
+        card.setAttribute('aria-label', `Open World ${w.number}: ${w.name}, ${n} of ${total} levels done`);
     }
 
     showWorld(w: WorldDef): void {
@@ -351,76 +379,102 @@ export class Screens {
         const p = this.host.prog;
         $('worldNum').textContent = `World ${w.number}`;
         $('worldName').textContent = w.name;
-        $('worldTag').textContent = w.tagline;
         const n = p.doneCount(w);
         const total = p.levelsOf(w).length;
-        $('worldProgress').querySelector('i')!.style.setProperty('--p', `${(n / total) * 100}%`);
-        $('worldProgress').querySelector('span')!.textContent = `${n} / ${total}`;
-        this.buildPath(w);
+        $('worldProgress').style.setProperty('--p', `${(n / total) * 100}%`);
+        $('worldProgress').querySelector('em')!.textContent = `${n}/${total}`;
+        const levels = p.levelsOf(w);
+        const cont = p.continueLevel();
+        this.levelPick = levels.includes(cont) ? cont : (levels.find((l) => p.levelUnlocked(l) && !p.done.has(l)) ?? levels[0]);
+        if (this.host.thumbs) loadUi(w);
+        this.buildGrid(w);
+        $('levelPath').querySelector('.current')?.scrollIntoView({ block: 'center' });
+        this.placeWorld();
     }
 
-    /** The winding path of numbered level nodes. */
-    private buildPath(w: WorldDef): void {
+    /** Every level of the world as a numbered key; the Play button opens the lit one. */
+    private buildGrid(w: WorldDef): void {
         const box = $('levelPath');
+        const at = box.scrollTop;
         box.innerHTML = '';
         const p = this.host.prog;
         const levels = p.levelsOf(w);
-        const W = box.clientWidth || 340;
-        const rowH = 96;
-        const H = levels.length * rowH + 40;
-        const pts = levels.map((_, i) => ({ x: W / 2 + Math.sin(i * 1.15) * Math.min(W * 0.3, W / 2 - 64), y: 46 + i * rowH }));
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.classList.add('path');
-        svg.setAttribute('width', String(W));
-        svg.setAttribute('height', String(H));
-        let d = `M${pts[0].x},${pts[0].y}`;
-        for (let i = 1; i < pts.length; i++) {
-            const a = pts[i - 1];
-            const b = pts[i];
-            d += ` C${a.x},${a.y + rowH * 0.5} ${b.x},${b.y - rowH * 0.5} ${b.x},${b.y}`;
-        }
-        const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent') || '#ff8fae';
-        svg.innerHTML = `<path d="${d}" fill="none" stroke="#efdcc8" stroke-width="14" stroke-linecap="round"/><path d="${d}" fill="none" stroke="${accent}" stroke-width="5" stroke-dasharray="2 14" stroke-linecap="round" opacity="0.8"/>`;
-        box.appendChild(svg);
-        const inner = document.createElement('div');
-        inner.style.position = 'relative';
-        inner.style.height = `${H}px`;
-        box.appendChild(inner);
-        inner.appendChild(svg);
-        let currentEl: HTMLElement | null = null;
-        const cont = p.continueLevel();
         levels.forEach((n, i) => {
-            const lv = WORLD_LEVELS[n - 1];
             const b = document.createElement('button');
             const done = p.done.has(n);
             const open = p.levelUnlocked(n);
-            // landmarks on the long paths: a mini-boss every tenth level, and the finale
-            const mark = i === levels.length - 1 ? ' boss finale' : (i + 1) % 10 === 0 ? ' boss' : '';
-            b.className = `lvlNode${mark}${done ? ' done' : ''}${!open ? ' locked' : ''}${n === cont ? ' current' : ''}`;
-            b.style.left = `${pts[i].x}px`;
-            b.style.top = `${pts[i].y}px`;
-            b.style.animationDelay = `${Math.min(0.4, Math.abs(n - cont) * 0.04)}s`;
-            b.innerHTML = open ? `${i + 1}${done ? `<i class="paw">${ICONS.paw}</i>` : ''}` : ICONS.lock;
-            const nm = document.createElement('span');
-            nm.className = 'nm';
-            nm.textContent = open ? lv.name : '';
-            b.appendChild(nm);
-            b.setAttribute('aria-label', `Level ${i + 1}: ${lv.name}${done ? ' (done)' : open ? '' : ' (locked)'}`);
+            // landmarks: every tenth level and the finale wear gold
+            const gold = i === levels.length - 1 || (i + 1) % 10 === 0;
+            b.className = `lvlKey${done ? ' done' : ''}${open ? '' : ' locked'}${gold ? ' gold' : ''}${n === this.levelPick ? ' current' : ''}`;
+            b.innerHTML = `${i + 1}${done ? `<i>${ICONS.paw}</i>` : open ? '' : ICONS.lock}`;
+            b.setAttribute('aria-label', `Level ${i + 1}: ${WORLD_LEVELS[n - 1].name}${done ? ' (done)' : open ? '' : ' (locked)'}`);
             b.addEventListener('click', () => {
                 this.host.sfx.unlock();
                 this.host.music.unlock();
                 if (!open) {
                     this.host.sfx.deny();
+                    b.animate([{ translate: '0' }, { translate: '-4px' }, { translate: '4px' }, { translate: '0' }], { duration: 260 });
                     return;
                 }
-                this.host.sfx.boop();
-                this.host.playLevel(n);
+                if (n === this.levelPick) return $('btnLevelPlay').click();
+                this.host.sfx.tap();
+                this.levelPick = n;
+                this.buildGrid(w);
             });
-            inner.appendChild(b);
-            if (n === cont) currentEl = b;
+            box.appendChild(b);
         });
-        const cur = currentEl as HTMLElement | null;
-        if (cur) requestAnimationFrame(() => (box.scrollTop = Math.max(0, parseFloat(cur.style.top) - box.clientHeight / 2)));
+        box.scrollTop = at;
+        $('levelPick').textContent = WORLD_LEVELS[this.levelPick - 1].name;
+    }
+
+    /** Paint the grid's frame, and centre the island in what is left above it. */
+    private placeWorld(): void {
+        const panel = $('worldPanel');
+        const art = $<HTMLCanvasElement>('gridArt');
+        art.classList.toggle('hidden', !this.host.thumbs);
+        if (this.host.thumbs) paintToolbox(art, this.host.thumbs, this.world, panel.offsetWidth, panel.offsetHeight, 1, true);
+        this.host.stage?.setRoom(58, panel.offsetTop - 22);
+    }
+
+    /** The credits roll by themselves; a finger can hold or push them. */
+    private showCredits(): void {
+        this.creditsFrom = this.screen === 'credits' ? 'menu' : this.screen;
+        this.set('credits');
+        applyTheme(WORLDS[0]);
+        this.host.stage?.showCredits();
+        this.host.music.play('menu');
+        const box = $('creditsText');
+        box.innerHTML = '';
+        for (const c of CREDITS) {
+            const el = document.createElement('div');
+            if (c === 'cat') el.className = 'creditCat';
+            else {
+                el.className = 'creditLine';
+                for (const [i, t] of c.entries()) {
+                    const line = document.createElement(i ? 'b' : 'small');
+                    line.className = 'candy';
+                    line.textContent = t;
+                    el.appendChild(line);
+                }
+            }
+            box.appendChild(el);
+        }
+        this.roll = 0;
+        this.rollFrom = performance.now() + 900;
+        $('creditsRoll').scrollTop = 0;
+        this.placeCreditCats();
+    }
+
+    private placeCreditCats(): void {
+        const W = window.innerWidth;
+        const side = Math.min(W, 480) * 0.17;
+        this.host.stage?.placeRiders([...document.querySelectorAll<HTMLElement>('.creditCat')].map((e, i) => ({ x: W / 2 + (i % 2 ? side : -side), y: e.offsetTop + e.offsetHeight * 0.82 })));
+    }
+
+    private leaveCredits(): void {
+        if (this.creditsFrom === 'map') this.showMap();
+        else if (this.creditsFrom === 'world') this.showWorld(this.world);
+        else this.showMenu();
     }
 
     showGame(): void {
@@ -432,14 +486,27 @@ export class Screens {
         return ['pause', 'settings'].some((id) => !$(id).classList.contains('hidden'));
     }
 
-    openPause(levelLabel: string): void {
-        $('pauseWhere').textContent = levelLabel;
+    openPause(): void {
         $('pause').classList.remove('hidden');
+        this.paintPause();
+    }
+
+    /** The pillow and the cat asleep on it, in this world's colours. */
+    paintPause(): void {
+        const card = $('pause').firstElementChild as HTMLElement;
+        card.classList.toggle('flat', !this.host.thumbs);
+        if ($('pause').classList.contains('hidden') || !this.host.thumbs) return;
+        const w = worldFor(this.host.currentLevel());
+        paintPillow($('pillowArt'), this.host.thumbs, w, card.clientWidth, card.clientHeight);
+        const [tail, body, head] = [...$('napCat').children] as HTMLCanvasElement[];
+        $('napCat').classList.toggle('hidden', !paintNapCat({ tail, body, head }, this.host.thumbs, w, card.clientWidth * 0.72));
     }
 
     openSettings(from: 'menu' | 'pause'): void {
         this.settingsFrom = from;
         this.syncSettings();
+        // the credits need the whole screen: not from the middle of a level
+        $('btnCredits').classList.toggle('hidden', from === 'pause');
         $('settings').classList.remove('hidden');
     }
 
@@ -448,39 +515,67 @@ export class Screens {
         for (const [id, v] of [['setMusic', s.music], ['setSfx', s.sfx]] as const) {
             const el = $<HTMLInputElement>(id);
             el.value = String(Math.round(v * 100));
-            el.style.setProperty('--v', `${v * 100}%`);
+            showVolume(el);
         }
         $('setFxFull').classList.toggle('on', s.effects === 'full');
         $('setFxReduced').classList.toggle('on', s.effects === 'reduced');
     }
 
-    /** The last level of a world was just solved for the first time. */
+    /** The last level of a world was just solved for the first time: the next world arrives. */
     worldComplete(w: WorldDef): void {
-        this.world = w;
-        const next = WORLDS[w.number] as WorldDef | undefined;
-        $('wdKicker').textContent = `World ${w.number} complete!`;
-        $('wdTitle').textContent = next ? 'World delivered!' : 'Every parcel delivered!';
-        $('wdSub').textContent = w.outro;
-        $('wdNext').classList.toggle('hidden', !next);
-        if (next) {
-            $('wdNextName').textContent = `World ${next.number}: ${next.name}`;
-            $('wdNext').style.setProperty('--wc', next.theme.bg);
-        }
+        const next = (WORLDS[w.number] as WorldDef | undefined) ?? null;
+        this.arriving = next;
+        this.set('arrive');
+        applyTheme(next ?? w);
+        this.host.stage?.showArrival(w, next);
+        this.host.music.play('map');
+        $('wdKicker').textContent = next ? 'Now open' : `World ${w.number} complete!`;
+        $('wdTitle').textContent = next ? next.name : 'Every parcel delivered!';
+        $('wdSub').textContent = next ? '' : w.outro;
         $('btnWdGo').textContent = next ? 'Show me!' : 'World map';
-        $('worldDone').classList.remove('hidden');
-        this.host.sfx.unlockFanfare();
+        this.placeTick();
+        setTimeout(() => this.screen === 'arrive' && this.host.sfx.unlockFanfare(), 350);
+    }
+
+    /** A tick on the world that was just finished. */
+    private placeTick(): void {
+        const st = this.host.stage;
+        $('wdTick').classList.toggle('hidden', !st);
+        if (!st) return;
+        const p = st.islandAt(this.arriving ? 1 : 0);
+        $('wdTick').style.left = `${p.x + p.d * 0.43}px`;
+        $('wdTick').style.top = `${p.y - p.d * 0.3}px`;
     }
 
     layout(): void {
         this.host.stage?.layout(window.innerWidth, window.innerHeight);
-        if (this.screen === 'map') this.buildMapLabels();
-        if (this.screen === 'world') this.buildPath(this.world);
+        if (this.screen === 'map') this.buildMap();
+        if (this.screen === 'world') this.placeWorld();
+        if (this.screen === 'arrive') this.placeTick();
+        if (this.screen === 'credits') this.placeCreditCats();
+        this.paintPause();
     }
 
     render(time: number, dt: number): void {
-        if (this.screen === 'map') this.host.stage?.setScroll($('mapScroll').scrollTop);
+        if (this.screen === 'credits') {
+            const box = $('creditsRoll');
+            if (performance.now() < this.rollFrom) this.roll = box.scrollTop;
+            else {
+                this.roll += dt * 46;
+                // round again from the top
+                if (this.roll > box.scrollHeight - box.clientHeight) this.roll = 0;
+                box.scrollTop = this.roll;
+            }
+            this.host.stage?.setScroll(this.roll);
+        }
         this.host.stage?.render(time, dt);
     }
+}
+
+/** A volume slider's filled part and its number. */
+function showVolume(el: HTMLInputElement): void {
+    el.style.setProperty('--v', `${el.value}%`);
+    el.nextElementSibling!.textContent = el.value;
 }
 
 /** World accent colours for the HUD (layout never changes between worlds). */

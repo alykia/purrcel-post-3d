@@ -15,6 +15,7 @@ import { MachineObj } from './machines';
 import { softMat } from './palette';
 import { shade, shadowed, standInCrate, standInDest, standInProp, tint } from './scene';
 import { BOX_TAG_COLORS } from '../machineArt';
+import { sharedPiece } from './uiArt';
 
 type Behaviour = 'idle' | 'walk' | 'box' | 'hop';
 interface DCat {
@@ -285,12 +286,53 @@ function gradientTexture(stops: [number, string][]): THREE.Texture {
     return t;
 }
 
-export type StageMode = 'menu' | 'map' | 'world';
+export type StageMode = 'menu' | 'map' | 'world' | 'arrive' | 'credits';
 
-/** Map: distance between islands (world units), and page px kept free above and below them. */
-const MAP_DZ = 3.9;
-const MAP_TOP = 250;
-const MAP_BOTTOM = 190;
+/** Map: dots between two islands, and page px kept free above and below the islands. */
+const DOTS = 7;
+const MAP_TOP = 26;
+const MAP_BOTTOM = 124;
+const MAP_R = 1.3;
+
+/** A tagged extra: a cat that travels (the courier on the map, the first visitor to a new world). */
+interface Traveller {
+    rig: CatRig;
+    attrs: CatAttrs;
+    from: THREE.Vector3;
+    to: THREE.Vector3;
+    /** 0..1 along the way (over 1 = there). */
+    u: number;
+    secs: number;
+    hops: number;
+    dressed: boolean;
+}
+
+/** A round glow with soft rays (white; tinted by its material). */
+function glowTexture(): THREE.Texture {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 256;
+    const ctx = cv.getContext('2d')!;
+    const g = ctx.createRadialGradient(128, 128, 50, 128, 128, 126);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.35, 'rgba(255,255,255,0.75)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.translate(128, 128);
+    for (let i = 0; i < 14; i++) {
+        ctx.rotate((Math.PI * 2) / 14);
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(140, -14);
+        ctx.lineTo(140, 14);
+        ctx.fill();
+    }
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+}
 
 /** A soft low cloud (four merged puffs). */
 function cloudPuff(s: number): THREE.Group {
@@ -325,9 +367,17 @@ export class MenuStage {
     private center = new THREE.Vector3();
     /** Island positions (map mode) in world space. */
     islands: THREE.Vector3[] = [];
-    /** Map mode: how far the page is scrolled, and the full height of the map in page px. */
+    private traveller: Traveller | null = null;
+    private chosen = 0;
+    /** Level list: the part of the page left free for the island (px). */
+    private room: [number, number] = [60, 320];
+    /** New world: its clouds part, and a glow comes up behind it. */
+    private curtains: { o: THREE.Object3D; x0: number; x1: number }[] = [];
+    private glow: THREE.Mesh | null = null;
+    private startedAt = -1;
+    /** Credits: cats under balloons, riding between the lines (page px, before scrolling). */
+    private riders: { o: THREE.Group; rig: CatRig; attrs: CatAttrs; x: number; y: number }[] = [];
     private scroll = 0;
-    mapHeight = 0;
     private drifters: { o: THREE.Object3D; x: number; y: number; z: number; speed: number; span: number; spin: number }[] = [];
 
     constructor(private renderer: THREE.WebGLRenderer) {
@@ -362,6 +412,13 @@ export class MenuStage {
         this.sparkles = null;
         this.pathDots = null;
         this.drifters = [];
+        this.traveller?.rig.dispose();
+        this.traveller = null;
+        for (const r of this.riders) r.rig.dispose();
+        this.riders = [];
+        this.curtains = [];
+        this.glow = null;
+        this.startedAt = -1;
     }
 
     /** Something that floats slowly across the scene and comes back round. */
@@ -427,62 +484,209 @@ export class MenuStage {
         this.layout(this.vw, this.vh);
     }
 
-    showMap(locked: (w: WorldDef) => boolean): void {
+    /** The whole journey on one page: every world, World 1 at the bottom. */
+    showMap(locked: (w: WorldDef) => boolean, chosen: number): void {
         this.mode = 'map';
         this.clear();
-        WORLDS.forEach((w, i) => {
-            const d = new Diorama(w, 1.3);
-            const x = i % 2 === 0 ? -0.32 : 0.32;
-            const z = (2.5 - i) * MAP_DZ;
-            d.root.position.set(x, 0, z);
+        this.chosen = chosen;
+        WORLDS.forEach((w) => {
+            const d = new Diorama(w, MAP_R);
             d.setLocked(locked(w));
             this.dioramas.push(d);
             this.group.add(d.root);
-            this.islands.push(new THREE.Vector3(x, 0, z));
+            this.islands.push(new THREE.Vector3());
         });
-        // dotted path between islands
-        const pts: THREE.Vector3[] = [];
-        for (let i = 0; i < this.islands.length - 1; i++) {
-            const a = this.islands[i];
-            const b = this.islands[i + 1];
-            const c = new THREE.Vector3((a.x + b.x) / 2 + (i % 2 ? -1.5 : 1.5), 0, (a.z + b.z) / 2);
-            for (let k = 2; k < 13; k++) {
-                const u = k / 14;
-                const v = 1 - u;
-                pts.push(new THREE.Vector3(v * v * a.x + 2 * v * u * c.x + u * u * b.x, -0.15, v * v * a.z + 2 * v * u * c.z + u * u * b.z));
-            }
+        this.addDots((WORLDS.length - 1) * DOTS, (j) => (locked(WORLDS[Math.floor(j / DOTS) + 1]) ? '#d9cbbd' : '#ffc94a'));
+        this.scene.background = gradientTexture([...WORLDS.map((w, i) => [0.94 - i * 0.175, w.theme.bg] as [number, string]).reverse()]);
+        for (let i = 0; i < 7; i++) this.drift(cloudPuff(0.5 + ((i * 37) % 10) / 14), ((i * 53) % 40) / 10 - 2, -1.8, 6.4 - i * 2.1, 0.05 + (i % 4) * 0.02, 8);
+        this.lights();
+        this.addSparkles('#fff3a8', 6, 14, 90);
+        this.traveller = this.travel({ color: 'white', size: 'medium' }, 0.7, 2);
+        this.layout(this.vw, this.vh);
+        const at = this.beside(chosen);
+        this.traveller.from.copy(at);
+        this.traveller.to.copy(at);
+    }
+
+    /** Map: the courier hops over to island i. */
+    choose(i: number): void {
+        const t = this.traveller;
+        if (this.mode !== 'map' || !t || i === this.chosen) return;
+        t.from.copy(t.rig.root.position).setY(0);
+        t.hops = Math.max(1, Math.min(4, Math.abs(i - this.chosen)));
+        t.secs = 0.35 + t.hops * 0.22;
+        t.u = 0;
+        this.chosen = i;
+        this.placeMap();
+        t.to.copy(this.beside(i));
+    }
+
+    /** A world is finished: the next one comes out of the clouds above it. */
+    showArrival(from: WorldDef, to: WorldDef | null): void {
+        this.mode = 'arrive';
+        this.clear();
+        const T = (to ?? from).theme;
+        this.scene.background = gradientTexture([
+            [0, T.sky],
+            [0.55, T.bg],
+            [1, from.theme.bg],
+        ]);
+        this.lights();
+        this.addSparkles(T.motes, 6, 10, 90);
+        const glow = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 6.4), new THREE.MeshBasicMaterial({ map: glowTexture(), color: T.accent, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+        glow.rotation.x = -Math.PI / 2;
+        glow.position.y = -1.6;
+        glow.renderOrder = -5;
+        this.glow = glow;
+        this.group.add(glow);
+        for (const w of to ? [to, from] : [from]) {
+            const d = new Diorama(w, MAP_R);
+            this.dioramas.push(d);
+            this.group.add(d.root);
+            this.islands.push(new THREE.Vector3());
         }
-        const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.07, 10, 8), new THREE.MeshStandardMaterial({ roughness: 0.5 }), pts.length);
-        const m4 = new THREE.Matrix4();
-        const col = new THREE.Color();
-        pts.forEach((p, j) => {
-            m4.makeTranslation(p.x, p.y, p.z);
-            dots.setMatrixAt(j, m4);
-            const seg = Math.floor(j / 11);
-            dots.setColorAt(j, col.set(locked(WORLDS[seg + 1]) ? '#d9cbbd' : '#ffc94a'));
+        if (to) {
+            this.addDots(DOTS, () => '#ffc94a');
+            for (const side of [-1, 1]) {
+                for (let i = 0; i < 3; i++) {
+                    const c = cloudPuff(1.5 + (i % 2) * 0.35);
+                    c.position.set(0, 1.2 + (i % 2) * 0.3, 0);
+                    c.userData.dz = (i - 1) * 0.95 + 0.7;
+                    this.group.add(c);
+                    this.curtains.push({ o: c, x0: side * (0.35 + (i % 2) * 0.3), x1: side * (2.05 + (i % 2) * 0.5) });
+                }
+            }
+            this.traveller = this.travel({ color: 'orange', size: 'medium' }, 1.7, 4);
+            this.traveller.u = -0.9; // wait for the clouds to part
+        }
+        this.layout(this.vw, this.vh);
+    }
+
+    /** The credits' sky, with a few cats sailing up between the lines. */
+    showCredits(): void {
+        this.mode = 'credits';
+        this.clear();
+        this.scene.background = gradientTexture([
+            [0, '#ffc9bd'],
+            [0.6, '#ffd2bb'],
+            [1, '#ffdfb9'],
+        ]);
+        this.lights();
+        for (let i = 0; i < 7; i++) this.drift(cloudPuff(0.9 + (i % 3) * 0.35), i % 2 ? -1.9 : 2, -2, -5.4 + i * 1.8, 0.04 + (i % 3) * 0.02, 8);
+        const RIDERS: CatAttrs[] = [
+            { color: 'orange', size: 'small' },
+            { color: 'green', size: 'small', gear: ['antenna'] },
+            { color: 'black', size: 'small', gear: ['crown'] },
+            { color: 'white', size: 'small', fluffy: true },
+        ];
+        const kit = model('workshop-kit');
+        RIDERS.forEach((attrs, i) => {
+            const o = new THREE.Group();
+            const crate = (kit ? namedRoot(kit, 'crate')?.clone(true) : null) ?? standInCrate(WORLDS[0], 1);
+            crate.scale.setScalar(0.8);
+            o.add(crate);
+            const rig = new CatRig();
+            o.add(rig.root);
+            const b = sharedPiece('balloons');
+            if (b) {
+                b.position.set(0, 0.95, -0.3);
+                b.rotation.y = i * 2.1;
+                o.add(b);
+            }
+            shadowed(o);
+            this.group.add(o);
+            this.riders.push({ o, rig, attrs, x: 0, y: -999 });
         });
-        this.pathDots = dots;
-        this.group.add(dots);
-        // the backdrop scrolls with the map: each world's own sky, melting into the next one
-        const L = WORLDS.length * MAP_DZ + 16;
-        const sky = new THREE.Mesh(
-            new THREE.PlaneGeometry(60, L),
-            new THREE.MeshBasicMaterial({ map: gradientTexture([[0, WORLDS[5].theme.sky], ...WORLDS.map((w, i) => [0.5 + ((2.5 - i) * MAP_DZ) / L, w.theme.bg] as [number, string]).reverse(), [1, WORLDS[0].theme.sky]]), toneMapped: false, depthWrite: false }),
-        );
-        sky.rotation.x = -Math.PI / 2;
-        sky.position.y = -8;
-        // seen at an angle, a plane 8 below sits lower on the page: shift it back under its islands
-        sky.position.z = -8 / Math.tan(this.elev);
-        sky.renderOrder = -10;
-        this.group.add(sky);
-        this.scene.background = new THREE.Color(WORLDS[0].theme.bg);
-        for (let i = 0; i < 13; i++) this.drift(cloudPuff(0.6 + ((i * 37) % 10) / 12), ((i * 53) % 40) / 10 - 2, -1.5 - (i % 3) * 0.3, 3 * MAP_DZ - i * ((6 * MAP_DZ) / 12), 0.06 + (i % 4) * 0.025, 6.4);
+        this.layout(this.vw, this.vh);
+    }
+
+    /** Credits: where each rider goes on the page (px, before scrolling). */
+    placeRiders(at: { x: number; y: number }[]): void {
+        this.riders.forEach((r, i) => Object.assign(r, at[i] ?? { x: 0, y: -999 }));
+    }
+
+    private lights(): void {
         this.hemi.color.set('#fff6ea');
         this.hemi.groundColor.set('#a088b8');
         this.sun.color.set('#fff2dc');
         this.sun.intensity = 2.2;
-        this.addSparkles('#fff3a8', 5, 6 * MAP_DZ * 0.65, 160);
-        this.layout(this.vw, this.vh);
+    }
+
+    private travel(attrs: CatAttrs, secs: number, hops: number): Traveller {
+        const rig = new CatRig();
+        this.group.add(rig.root);
+        return { rig, attrs, from: new THREE.Vector3(), to: new THREE.Vector3(), u: 2, secs, hops, dressed: false };
+    }
+
+    private addDots(n: number, color: (j: number) => string): void {
+        const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.1, 12, 10), new THREE.MeshStandardMaterial({ roughness: 0.5 }), n);
+        const col = new THREE.Color();
+        for (let j = 0; j < n; j++) dots.setColorAt(j, col.set(color(j)));
+        dots.frustumCulled = false;
+        this.pathDots = dots;
+        this.group.add(dots);
+    }
+
+    /** Dots of path number `seg`, bending from a to b, only where no island covers them. */
+    private bendDots(seg: number, a: THREE.Vector3, b: THREE.Vector3, bow: number, u0: number, u1: number): void {
+        const m4 = new THREE.Matrix4();
+        const c = new THREE.Vector3((a.x + b.x) / 2 + bow, 0, (a.z + b.z) / 2);
+        for (let k = 0; k < DOTS; k++) {
+            const u = u0 + ((u1 - u0) * k) / (DOTS - 1);
+            const v = 1 - u;
+            m4.makeTranslation(v * v * a.x + 2 * v * u * c.x + u * u * b.x, -0.15, v * v * a.z + 2 * v * u * c.z + u * u * b.z);
+            this.pathDots!.setMatrixAt(seg * DOTS + k, m4);
+        }
+        this.pathDots!.instanceMatrix.needsUpdate = true;
+    }
+
+    /** Page px -> a point on the floor (screens whose camera looks at the origin). */
+    private floorAt(px: number, py: number): THREE.Vector3 {
+        return new THREE.Vector3((px - this.vw / 2) / this.k, 0, (py - this.vh / 2) / (this.k * Math.sin(this.elev)));
+    }
+
+    /** Map: islands in two columns, zigzagging up the page; as big as the page allows. */
+    private placeMap(): void {
+        const w = Math.min(this.vw, 480);
+        const H = this.vh - MAP_TOP - MAP_BOTTOM;
+        const d = Math.min(w * 0.41, H * 0.25);
+        this.k = d / (2 * MAP_R);
+        const step = (H - d * 1.12) / (WORLDS.length - 1);
+        this.dioramas.forEach((o, i) => {
+            const side = i % 2 ? 1 : -1;
+            const p = this.floorAt(this.vw / 2 + side * w * 0.22, this.vh - MAP_BOTTOM - d * 0.56 - i * step);
+            this.islands[i].copy(p);
+            o.root.position.copy(p);
+            o.root.scale.setScalar(i === this.chosen ? 1.12 : 0.97);
+        });
+        for (let i = 0; i < this.islands.length - 1; i++) this.bendDots(i, this.islands[i], this.islands[i + 1], i % 2 ? -0.35 : 0.35, 0.34, 0.68);
+    }
+
+    /** Map: where the courier stands for island i (on the path, just off its inner edge). */
+    private beside(i: number): THREE.Vector3 {
+        const p = this.islands[i].clone();
+        p.x += (i % 2 ? -1 : 1) * MAP_R * 1.34;
+        p.z += 0.5;
+        return p;
+    }
+
+    private placeArrival(): void {
+        const w = Math.min(this.vw, 480);
+        this.k = Math.min(w / 3.5, this.vh / 8.3);
+        const two = this.dioramas.length > 1;
+        const at = two ? [this.floorAt(this.vw / 2, this.vh * 0.385), this.floorAt(this.vw / 2, this.vh * 0.745)] : [this.floorAt(this.vw / 2, this.vh * 0.5)];
+        at.forEach((p, i) => {
+            this.islands[i].copy(p);
+            this.dioramas[i].root.position.copy(p);
+            this.dioramas[i].root.scale.setScalar(i ? 0.82 : 1.06);
+        });
+        if (this.glow) this.glow.position.set(at[0].x, -1.6, at[0].z - 1.6 / Math.tan(this.elev));
+        for (const c of this.curtains) c.o.position.z = at[0].z + c.o.userData.dz;
+        if (!two) return;
+        this.bendDots(0, at[1], at[0], -1.1, 0.3, 0.66);
+        const t = this.traveller!;
+        t.from.copy(at[1]).add(new THREE.Vector3(-0.5, 0, -0.9));
+        t.to.copy(at[0]).lerp(at[1], 0.5).add(new THREE.Vector3(-0.62, 0, -0.05));
     }
 
     /** Tap on the menu diorama. */
@@ -494,7 +698,7 @@ export class MenuStage {
         this.dioramas[i]?.reveal();
         if (this.pathDots && i > 0) {
             const col = new THREE.Color('#ffc94a');
-            for (let j = (i - 1) * 11; j < i * 11; j++) this.pathDots.setColorAt(j, col);
+            for (let j = (i - 1) * DOTS; j < i * DOTS; j++) this.pathDots.setColorAt(j, col);
             this.pathDots.instanceColor!.needsUpdate = true;
         }
     }
@@ -516,22 +720,18 @@ export class MenuStage {
         this.vw = vw;
         this.vh = vh;
         const e = this.elev;
-        let focus = new THREE.Vector3();
+        const focus = new THREE.Vector3();
         let fy = vh / 2;
         if (this.mode === 'menu') {
             this.k = Math.min(vw / 3.95, vh / 8.9);
-            fy = vh * 0.475;
+            fy = vh * 0.5;
         } else if (this.mode === 'world') {
-            this.k = Math.min(vw / 4.6, vh / 10.5);
-            fy = vh * 0.25;
-        } else {
-            // a tall map to swipe through: big islands, World 1 at the bottom
-            this.k = Math.min(Math.min(vw, 480) / 3.55, vh / 6.2);
-            const step = MAP_DZ * this.k * Math.sin(e);
-            this.mapHeight = MAP_TOP + (WORLDS.length - 1) * step + MAP_BOTTOM;
-            focus = new THREE.Vector3(0, 0, 2.5 * MAP_DZ);
-            fy = this.mapHeight - MAP_BOTTOM - this.scroll;
-        }
+            const [top, bottom] = this.room;
+            this.k = Math.min(Math.min(vw, 480) / 4.1, (bottom - top) / 4.3);
+            fy = top + (bottom - top) * 0.55;
+        } else if (this.mode === 'map') this.placeMap();
+        else if (this.mode === 'arrive') this.placeArrival();
+        else this.k = Math.min(vw, 480) / 4;
         const k = this.k;
         // camera centre on the floor so that `focus` lands at (vw/2, fy)
         this.center.set(focus.x, 0, focus.z - (fy - vh / 2) / (k * Math.sin(e)));
@@ -545,24 +745,38 @@ export class MenuStage {
         cam.lookAt(this.center);
         cam.updateProjectionMatrix();
         cam.updateMatrixWorld();
-        // light and shadows follow what is on screen; islands far off it are skipped
+        // light and shadows follow what is on screen
         this.sun.position.set(-6, 12, this.center.z + 8);
         this.sun.target.position.copy(this.center);
         this.sun.target.updateMatrixWorld();
-        if (this.mode === 'map') this.dioramas.forEach((d) => (d.root.visible = Math.abs(d.root.position.z - this.center.z) < vh / 2 / k / Math.sin(e) + 3));
+        const sc = this.sun.shadow.camera;
+        const reach = Math.min(16, Math.max(6, vh / k / Math.sin(e) / 2 + 2));
+        if (sc.top !== reach) {
+            sc.left = sc.bottom = -reach;
+            sc.right = sc.top = reach;
+            sc.updateProjectionMatrix();
+        }
+        if (this.mode === 'map' && this.traveller && this.traveller.u > 1) {
+            const at = this.beside(this.chosen);
+            this.traveller.from.copy(at);
+            this.traveller.to.copy(at);
+        }
     }
 
-    /** Map mode: the page scrolled (px from the top of the map). */
+    /** Level list: the island sits between these two page heights (px). */
+    setRoom(top: number, bottom: number): void {
+        this.room = [top, bottom];
+        if (this.mode === 'world') this.layout(this.vw, this.vh);
+    }
+
+    /** Credits: how far the lines have rolled (px). */
     setScroll(s: number): void {
-        if (Math.abs(s - this.scroll) < 0.25) return;
         this.scroll = s;
-        if (this.mode === 'map') this.layout(this.vw, this.vh);
     }
 
-    /** Where island i sits on the map page (px, before scrolling). */
-    islandAt(i: number): { x: number; y: number } {
-        const p = this.toScreen(this.islands[i]);
-        return { x: p.x, y: p.y + this.scroll };
+    /** Where island i sits on the page, and how wide it is (px). */
+    islandAt(i: number): { x: number; y: number; d: number } {
+        return { ...this.toScreen(this.islands[i]), d: this.dioramas[i].root.scale.x * this.dioramas[i].R * 2 * this.k };
     }
 
     /** Page px of a world point (for DOM labels over islands). */
@@ -571,12 +785,66 @@ export class MenuStage {
         return { x: ((v.x + 1) / 2) * this.vw, y: ((1 - v.y) / 2) * this.vh };
     }
 
+    /** The travelling cat: hops from island to island, then looks at the player. */
+    private moveTraveller(time: number, dt: number): void {
+        const t = this.traveller;
+        if (!t) return;
+        t.u += dt / t.secs;
+        const u = Math.min(1, Math.max(0, t.u));
+        const p = t.from.clone().lerp(t.to, u);
+        const going = u > 0 && u < 1;
+        const h = (u * t.hops) % 1;
+        // there: now and then a little hop of joy
+        const idle = (time * 0.55) % 2;
+        const up = going ? Math.sin(h * Math.PI) * 0.55 : u >= 1 && idle < 0.35 ? Math.sin((idle / 0.35) * Math.PI) * 0.22 : 0;
+        const dx = t.to.x - t.from.x;
+        const dz = t.to.z - t.from.z;
+        t.rig.update(
+            { key: '', X: p.x, Y: up, Z: p.z, heading: going ? Math.max(-2, Math.min(2, Math.atan2(dx, dz))) : 0.2 * Math.sin(time * 0.6), attrs: t.attrs, bob: 0, walk: going ? u * 20 : 0, mood: going || (u >= 1 && idle < 0.5) ? 'happy' : null, squash: going && h < 0.12 ? 0.14 : 0, rot: 0, alpha: 1, seed: 1, scale: this.mode === 'map' ? 1.05 : 1.15, belly: 0, air: false, breathe: true },
+            time,
+            dt,
+        );
+        if (!t.dressed && this.mode === 'map') {
+            t.dressed = true;
+            for (const name of ['courier_hat', 'courier_bag']) {
+                const o = sharedPiece(name);
+                if (o) {
+                    shadowed(o);
+                    t.rig.wear(o);
+                }
+            }
+        }
+    }
+
+    private playArrival(time: number): void {
+        if (this.startedAt < 0) this.startedAt = time;
+        const t = time - this.startedAt;
+        const u = Math.min(1, Math.max(0, (t - 0.35) / 1.3));
+        const k = 1 - Math.pow(1 - u, 3);
+        for (const c of this.curtains) c.o.position.x = c.x0 + (c.x1 - c.x0) * k + Math.sin(time * 0.6 + c.x1) * 0.05;
+        if (this.glow) {
+            (this.glow.material as THREE.MeshBasicMaterial).opacity = (0.55 + 0.12 * Math.sin(time * 2)) * k;
+            this.glow.rotation.z = time * 0.08;
+        }
+    }
+
     render(time: number, dt: number): void {
         for (const d of this.dioramas) if (d.root.visible) d.update(time, dt);
         for (const f of this.drifters) {
             const half = f.span / 2;
             f.o.position.set(((((f.x + time * f.speed + half) % f.span) + f.span) % f.span) - half, f.y + Math.sin(time * 0.8 + f.z * 2) * 0.08, f.z);
             if (f.spin) f.o.rotation.set(Math.sin(time * 0.9 + f.x) * 0.25, time * f.spin, Math.cos(time * 0.7 + f.x) * 0.2);
+        }
+        this.moveTraveller(time, dt);
+        if (this.mode === 'arrive') this.playArrival(time);
+        for (const [i, r] of this.riders.entries()) {
+            r.o.visible = r.y > -900;
+            if (!r.o.visible) continue;
+            const p = this.floorAt(r.x, r.y - this.scroll);
+            r.o.position.set(p.x + Math.sin(time * 0.9 + i) * 0.08, Math.sin(time * 1.3 + i * 2) * 0.05, p.z);
+            // leaning back, so they are seen from the front
+            r.o.rotation.set(-0.6, Math.sin(time * 0.6 + i) * 0.22, Math.sin(time * 1.1 + i * 1.7) * 0.1);
+            r.rig.update({ key: '', X: 0, Y: 0.52, Z: 0.02, heading: 0, attrs: r.attrs, bob: 0, walk: 0, mood: Math.sin(time * 0.7 + i * 2) > 0.3 ? 'happy' : null, squash: 0, rot: 0, alpha: 1, seed: i, scale: 0.95, belly: 0, air: false, breathe: true }, time, dt);
         }
         if (this.mode === 'menu' || this.mode === 'world') {
             const d = this.dioramas[0];

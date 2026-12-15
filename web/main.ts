@@ -1,11 +1,11 @@
 import { Game } from './game';
 
 // Stop the page itself from scrolling / zooming while dragging machines on phones.
-// No page panning / rubber-banding, except inside scrollable lists (the level select).
+// No page panning / rubber-banding, except inside the scrolling screens (level list, credits).
 document.addEventListener(
     'touchmove',
     (e) => {
-        if ((e.target as Element | null)?.closest?.('#levelGrid')) return;
+        if ((e.target as Element | null)?.closest?.('#levelPath, #creditsRoll, input')) return;
         e.preventDefault();
     },
     { passive: false },
