@@ -895,7 +895,7 @@ export class Game {
         const pt = this.localPoint(e);
         // Tap the waiting cat for a meow.
         const di = this.board.doors.findIndex((d) => {
-            const g = this.view.ground(d.ox, d.oy);
+            const g = this.view.startSpot(d);
             return Math.hypot(pt.x - g.x, pt.y - (g.y - this.view.S * 0.35)) < this.view.S * 0.5;
         });
         if (di >= 0) {

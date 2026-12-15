@@ -173,6 +173,41 @@ export function drawStartArrow(ctx: CanvasRenderingContext2D, cx: number, cy: nu
     ctx.restore();
 }
 
+/**
+ * Start marker of the 3D board: a chunky arrow in front of every waiting cat, blinking and nudging
+ * the way it will walk. The same coral in every world, with a white rim and a dark edge, so it
+ * stands out on any floor.
+ */
+export function drawStartArrow3d(ctx: CanvasRenderingContext2D, cx: number, cy: number, dir: Dir, S: number, t: number): void {
+    const beat = 0.5 + 0.5 * Math.cos(t * 5);
+    const s = S * 0.26;
+    // clear of the cat: it stands taller than its tile, so an arrow going up starts further out
+    const at = (dir === 3 ? 0.66 : dir === 1 ? 0.44 : 0.48) + 0.09 * (1 - beat);
+    ctx.save();
+    ctx.translate(cx + DX[dir] * S * at, cy + DY[dir] * S * at);
+    ctx.rotate((dir * Math.PI) / 2);
+    ctx.beginPath();
+    ctx.moveTo(s * 0.95, 0);
+    ctx.lineTo(s * 0.05, -s * 0.85);
+    ctx.lineTo(s * 0.05, -s * 0.36);
+    ctx.lineTo(-s * 0.7, -s * 0.36);
+    ctx.lineTo(-s * 0.7, s * 0.36);
+    ctx.lineTo(s * 0.05, s * 0.36);
+    ctx.lineTo(s * 0.05, s * 0.85);
+    ctx.closePath();
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(60,25,45,0.8)';
+    ctx.lineWidth = S * 0.15;
+    ctx.stroke();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = S * 0.1;
+    ctx.stroke();
+    // blinks between bright coral and pale pink (never vanishes)
+    ctx.fillStyle = `rgb(255,${Math.round(77 + 115 * (1 - beat))},${Math.round(99 + 105 * (1 - beat))})`;
+    ctx.fill();
+    ctx.restore();
+}
+
 export function drawCrate(ctx: CanvasRenderingContext2D, cx: number, cy: number, S: number): void {
     const w = S * 0.84;
     const top = cy - S * 0.5;

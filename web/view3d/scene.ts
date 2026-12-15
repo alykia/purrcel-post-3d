@@ -51,7 +51,7 @@ export interface Cat3D extends Omit<CatPose, 'X' | 'Y' | 'Z' | 'heading'> {
 export interface Marker3D {
     x: number;
     y: number;
-    kind: 'select' | 'ok' | 'bad' | 'hint' | 'keep';
+    kind: 'select' | 'ok' | 'bad' | 'hint' | 'keep' | 'start';
 }
 
 export interface Frame3D {
@@ -526,6 +526,19 @@ export class View3D {
             const p = this.tileToWorld(mk.x, mk.y);
             r.position.set(p.x, 0.012, p.z);
             const c = mk.kind === 'ok' ? '#3fcf6a' : mk.kind === 'bad' ? '#ff4d5a' : mk.kind === 'hint' ? '#ffd23f' : mk.kind === 'keep' ? '#d9934a' : '#ffb020';
+            if (mk.kind === 'start') {
+                // a ripple spreading from under the waiting cat
+                const ph = this.reducedMotion ? 0.35 : (time * 0.8) % 1;
+                const grow = 0.75 + ph * 0.75;
+                r.scale.set(grow, grow * this.tileD, grow);
+                const rm = r.material as THREE.MeshBasicMaterial;
+                rm.color.set('#ff4d63');
+                rm.opacity = 0.95 * (1 - ph * ph);
+                const dm = (r.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial;
+                dm.color.set('#ffffff');
+                dm.opacity = 0.45 * (1 - ph);
+                return;
+            }
             const pulse = 1 + Math.sin(time * 6) * 0.05;
             r.scale.set(pulse, pulse * this.tileD, pulse);
             (r.material as THREE.MeshBasicMaterial).color.set(c);
