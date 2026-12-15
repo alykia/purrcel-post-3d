@@ -526,7 +526,10 @@ export class BoardView {
                 const c = this.cellCenter(box.x, box.y);
                 const got = st.sim.events.filter((e) => e.type === 'deliver' && e.box === box.id && e.t <= st.runT).length;
                 const wrong = st.sim.events.some((e) => e.type === 'wrong' && e.box === box.id && e.t <= st.runT);
-                this.drawBoxBadge(c.x + S * 0.34, badgeLow(box.id) ? c.y + S * 0.64 : c.y - S * 0.6, got, box.wants.reduce((n, w) => n + w.count, 0), wrong);
+                // (in the bottom row: beside its spot, off the fail line on the rail)
+                const low = badgeLow(box.id);
+                const side = low && box.y === board.h - 1 ? (box.x < board.w - 1 ? 0.82 : -0.82) : 0;
+                this.drawBoxBadge(c.x + S * (side || 0.34), side ? c.y + S * 0.3 : low ? c.y + S * 0.64 : c.y - S * 0.6, got, box.wants.reduce((n, w) => n + w.count, 0), wrong);
             }
         }
         if (st.fails && st.mode === 'result') {

@@ -1,6 +1,6 @@
 /**
  * Wishes: each delivery spot has a pop-out bubble with the cats it wants. It stands right above its
- * spot and its tail ends in the middle of it. Bubbles never take input (taps fall through to the
+ * spot, a little over it, and its short tail ends in the middle of it. Bubbles never take input (taps fall through to the
  * board) and keep their place for the whole level. When a start, another spot or an obstacle is
  * right above, the bubble hangs below its spot instead, its tail pointing up, or leans to one side.
  */
@@ -46,7 +46,7 @@ export interface WishPlace {
 }
 
 /** How far a bubble leans over its own spot (part of a tile). */
-const TUCK = 0.07;
+const TUCK = 0.31;
 /** What hanging below costs: above is the rule, below only to keep something in sight. */
 const BELOW = 0.7;
 /** What a slanted tail costs: only when there is no room above or below. */
@@ -117,7 +117,7 @@ export function bubbleArt(w: number, h: number, bar: number, tx: number, tail: n
     const plate = `M${n(r)} ${n(plateY)}H${n(w - r)}a${n(r)} ${n(r)} 0 0 1 ${n(r)} ${n(r)}V${n(h - r)}a${n(r)} ${n(r)} 0 0 1 ${n(-r)} ${n(r)}H${n(r)}a${n(r)} ${n(r)} 0 0 1 ${n(-r)} ${n(-r)}V${n(plateY + r)}a${n(r)} ${n(r)} 0 0 1 ${n(r)} ${n(-r)}z`;
     const R = Math.min(w / 2 - pad, plateY * 0.82);
     const dome = `M${pad} ${n(plateY + bar / 2)}V${n(R)}a${n(R)} ${n(R)} 0 0 1 ${n(R)} ${n(-R)}H${n(w - pad - R)}a${n(R)} ${n(R)} 0 0 1 ${n(R)} ${n(R)}V${n(plateY + bar / 2)}z`;
-    const half = Math.min(bar * 0.34, w * 0.2);
+    const half = Math.min(bar * 0.42, w * 0.2);
     const edge = below ? pad + R * 0.5 : r * 0.7;
     const base = Math.max(edge + half, Math.min(w - edge - half, tx));
     const from = below ? Math.min(R * 0.3, plateY * 0.3) : h - 2;
