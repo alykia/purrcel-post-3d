@@ -233,6 +233,8 @@ export class CatRig {
     private sway = new THREE.Vector3();
     private lastPos = new THREE.Vector3(NaN, 0, 0);
     seen = 0;
+    /** Extra-wild fur, so fluffy reads at icon size (0 = as on the board). Set before the first pose. */
+    puff = 0;
 
     constructor() {
         this.root.add(this.turn);
@@ -335,8 +337,13 @@ export class CatRig {
         if (v.coat) {
             v.coat.visible = this.fluffy;
             // armour sits close to the body: shorter fur under it
-            if (this.fluffy) v.coat.look(fur.userData.colors as FurColors, fur, (a.gear ?? []).includes('armour') ? 0.4 : 1, (a.gear ?? []).includes('cloak'));
+            if (this.fluffy) v.coat.look(fur.userData.colors as FurColors, fur, (a.gear ?? []).includes('armour') ? 0.4 : 1, (a.gear ?? []).includes('cloak'), this.puff);
         }
+    }
+
+    /** Put the front paws on their own render layer, so they can be drawn over something. */
+    pawLayer(n: number): void {
+        for (const p of [this.cur?.pawL, this.cur?.pawR]) p?.traverse((o) => o.layers.set(n));
     }
 
     /** Put something on this cat that was modelled around it (the courier's hat and bag). */

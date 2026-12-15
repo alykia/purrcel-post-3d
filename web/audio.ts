@@ -1,7 +1,13 @@
+import { CLICK_TO_FIRST, CLIPS } from './effectClips';
+import { pickMeow, type MeowMood } from './meows';
+
+type Clip = keyof typeof CLIPS;
+
 /**
- * Cute WebAudio synth sounds (no audio files). Adapted from the Stone Refinery's Sfx
- * (same tone / noise helpers and per-sound rate limiting), with a new set of cat sounds:
- * meows and mrrps (formant-filtered saw), boops, bops, pops, cardboard thumps, jingles.
+ * The game's sounds. Each one plays recordings: the clips of public/sounds/effects.aac (cut by
+ * tools/sounds) and the meows (meows.ts). Every effect also has a synth version, used when the
+ * effects file is missing (it is not in the repo, see tools/sounds/README.md) or still loading.
+ * Synth adapted from the Stone Refinery's Sfx.
  */
 export class Sfx {
     private ctx: AudioContext | null = null;
@@ -10,6 +16,16 @@ export class Sfx {
     /** 0..1 (settings slider). */
     volume = 0.9;
     private lastPlay: Record<string, number> = {};
+    private meows: AudioBuffer | null = null;
+    /** Fetched at once, so that the very first tap can already meow; decoded once sound is allowed. */
+    private meowFile = fetch(`${import.meta.env.BASE_URL ?? './'}sounds/meows.wav`).then((r) => (r.ok ? r.arrayBuffer() : null), () => null);
+    private meowsReady: Promise<void> | null = null;
+    private effects: AudioBuffer | null = null;
+    /** Where the first clip starts in the decoded file. */
+    private effectsStart = 0;
+    private effectsFile = fetch(`${import.meta.env.BASE_URL ?? './'}sounds/effects.aac`).then((r) => (r.ok ? r.arrayBuffer() : null), () => null);
+    /** Playback speed of the run: faster runs get shorter, slightly higher sounds. */
+    speed = 1;
 
     /** Must be called from a user gesture. */
     unlock(): void {
@@ -20,6 +36,8 @@ export class Sfx {
             this.master = this.ctx.createGain();
             this.master.gain.value = this.muted ? 0 : 0.55 * this.volume;
             this.master.connect(this.ctx.destination);
+            this.meowsReady = this.loadMeows(this.ctx);
+            void this.loadEffects(this.ctx);
         }
         if (this.ctx.state === 'suspended') void this.ctx.resume();
     }
@@ -34,6 +52,51 @@ export class Sfx {
         this.setMuted(v <= 0.001);
     }
 
+    private async loadMeows(ctx: AudioContext): Promise<void> {
+        try {
+            const file = await this.meowFile;
+            if (file) this.meows = await ctx.decodeAudioData(file);
+        } catch {
+            // unreadable: the synth meow below stands in
+        }
+        this.meowsReady = null;
+    }
+
+    private async loadEffects(ctx: AudioContext): Promise<void> {
+        try {
+            const file = await this.effectsFile;
+            if (!file) return;
+            const buf = await ctx.decodeAudioData(file);
+            // every decoder puts its own bit of silence in front: the file opens with a click to count from
+            const click = buf.getChannelData(0).subarray(0, buf.sampleRate).findIndex((x) => Math.abs(x) > 0.3);
+            if (click < 0) return;
+            this.effectsStart = click / buf.sampleRate + CLICK_TO_FIRST;
+            this.effects = buf;
+        } catch {
+            // missing or unreadable: the synth versions stand in
+        }
+    }
+
+    /** Play a recorded clip. False when there are no recordings, so the caller can synthesize instead. */
+    private clip(name: Clip, gain: number, o: { rate?: number; delay?: number; vary?: number } = {}): boolean {
+        if (!this.effects) return false;
+        const ctx = this.ctx!;
+        const [start, length] = CLIPS[name];
+        const vary = o.vary ?? 0.05;
+        const src = ctx.createBufferSource();
+        src.buffer = this.effects;
+        src.playbackRate.value = (o.rate ?? 1) * (1 + (this.speed - 1) * 0.15) * (1 - vary + Math.random() * vary * 2);
+        const g = ctx.createGain();
+        g.gain.value = gain * (0.92 + Math.random() * 0.08);
+        src.connect(g).connect(this.master!);
+        src.onended = () => {
+            src.disconnect();
+            g.disconnect();
+        };
+        src.start(ctx.currentTime + (o.delay ?? 0) / this.speed, this.effectsStart + start, length);
+        return true;
+    }
+
     private ok(key: string, minGap: number): boolean {
         if (this.muted || !this.ctx || !this.master) return false;
         const now = this.ctx.currentTime;
@@ -44,9 +107,37 @@ export class Sfx {
 
     // ------------------------------------------------------------ cats
 
-    /** "Mee-ow": a saw voice through two moving formant filters. size 0 small .. 2 large. */
-    meow(size = 1, mood: 'normal' | 'happy' | 'sad' | 'annoyed' = 'normal'): void {
+    /** A real cat's meow. size 0 small .. 2 large. */
+    meow(size = 1, mood: MeowMood = 'normal'): void {
         if (!this.ok('meow', 0.12)) return;
+        if (this.meows) this.realMeow(this.meows, size, mood);
+        else if (this.meowsReady) {
+            // a moment too early: meow as soon as the recordings are in, unless that takes too long
+            const asked = performance.now();
+            void this.meowsReady.then(() => {
+                if (this.meows && !this.muted && performance.now() - asked < 400) this.realMeow(this.meows, size, mood);
+            });
+        } else this.synthMeow(size, mood);
+    }
+
+    private realMeow(clips: AudioBuffer, size: number, mood: MeowMood): void {
+        const ctx = this.ctx!;
+        const { start, length, rate } = pickMeow(size, mood);
+        const src = ctx.createBufferSource();
+        src.buffer = clips;
+        src.playbackRate.value = rate;
+        const g = ctx.createGain();
+        g.gain.value = 0.55;
+        src.connect(g).connect(this.master!);
+        src.onended = () => {
+            src.disconnect();
+            g.disconnect();
+        };
+        src.start(0, start, length);
+    }
+
+    /** Stand-in when the recordings can't be loaded: a saw voice through two moving formant filters, "mee-ow". */
+    private synthMeow(size: number, mood: MeowMood): void {
         const ctx = this.ctx!;
         const t = ctx.currentTime;
         const base = [760, 560, 400][size] * (0.94 + Math.random() * 0.12);
@@ -134,22 +225,33 @@ export class Sfx {
 
     boop(): void {
         if (!this.ok('boop', 0.06)) return;
+        if (this.clip('confirm', 0.36, { vary: 0.02 })) return;
         this.tone(520, 0.1, 'sine', 0.3, 780);
     }
 
     slide(): void {
         if (!this.ok('slide', 0.08)) return;
+        if (this.clip('slide', 0.42, { vary: 0.08 })) {
+            this.tone(420, 0.18, 'sine', 0.05, 860);
+            return;
+        }
         this.tone(380, 0.22, 'sine', 0.16, 900);
         this.noise(0.18, 0.05, 2500);
     }
 
     windup(): void {
         if (!this.ok('wind', 0.1)) return;
+        if (this.clip('windup', 0.4, { rate: 1.45 })) return;
         this.tone(180, 0.28, 'square', 0.05, 420);
     }
 
     bop(): void {
         if (!this.ok('bop', 0.08)) return;
+        if (this.clip('boing', 0.72)) {
+            this.clip('thwack', 0.6);
+            this.clip('rise', 0.2, { rate: 1.45, delay: 0.06 }); // up into the air
+            return;
+        }
         this.noise(0.06, 0.45, 3000);
         this.tone(160, 0.18, 'sine', 0.5, 55);
         this.tone(900, 0.06, 'triangle', 0.15, 500);
@@ -159,18 +261,21 @@ export class Sfx {
 
     land(): void {
         if (!this.ok('land', 0.06)) return;
+        if (this.clip('land', 0.55)) return;
         this.tone(180, 0.1, 'sine', 0.3, 90);
         this.noise(0.06, 0.12, 1200);
     }
 
     paint(): void {
         if (!this.ok('paint', 0.1)) return;
+        if (this.clip('spray', 0.52)) return;
         this.noise(0.35, 0.25, 6000);
         this.tone(900, 0.12, 'sine', 0.1, 1400, 0.25);
     }
 
     chonk(max = false): void {
         if (!this.ok('chonk', 0.1)) return;
+        if (this.clip(max ? 'squeak' : 'stretch', max ? 0.36 : 0.5, { rate: max ? 1.1 : 1.35 })) return;
         if (max) {
             this.tone(300, 0.25, 'square', 0.06, 200);
             this.tone(200, 0.25, 'square', 0.06, 120, 0.2);
@@ -181,14 +286,16 @@ export class Sfx {
         this.tone(320, 0.4, 'triangle', 0.06, 840);
     }
 
-    pop(delay = 0): void {
+    pop(delay = 0, kind: 'cork' | 'blip' = 'blip'): void {
         if (!this.ctx || this.muted) return;
+        if (this.clip(kind, kind === 'cork' ? 0.75 : 0.5, { delay })) return;
         this.noise(0.05, 0.4, 5000, delay);
         this.tone(900, 0.07, 'sine', 0.3, 200, delay);
     }
 
     smol(min = false): void {
         if (!this.ok('smol', 0.1)) return;
+        if (min ? this.clip('toyLow', 0.36) : this.clip('glissDown', 0.42, { rate: 1.8, vary: 0.02 })) return;
         if (min) {
             this.tone(500, 0.12, 'square', 0.05, 380);
             this.tone(380, 0.16, 'square', 0.05, 300, 0.14);
@@ -198,22 +305,39 @@ export class Sfx {
         for (let i = 0; i < 3; i++) this.tone(1500 - i * 250, 0.1, 'sawtooth', 0.05, 500 - i * 80, i * 0.13);
         this.tone(900, 0.3, 'sine', 0.15, 1400, 0.4);
     }
+
+    /** Down to size: a tiny squeak. */
+    squeeze(): void {
+        if (!this.ctx || this.muted) return;
+        this.clip('toy', 0.4, { rate: 1.5 });
+    }
+
     fluff(): void {
         if (!this.ok('fluff', 0.1)) return;
+        if (this.clip('dryer', 0.36, { rate: 1.15 })) return;
         // hair dryer whirr, then a soft poof
         this.noise(0.45, 0.12, 2200);
         this.tone(220, 0.4, 'triangle', 0.04, 260);
         this.noise(0.18, 0.2, 900, 0.42);
         this.tone(600, 0.2, 'sine', 0.15, 1100, 0.45);
     }
+
+    /** The fluff bursts out: a soft blanket "fwoomp". */
+    floof(): void {
+        if (!this.ctx || this.muted) return;
+        this.clip('fwoomp', 0.68);
+    }
+
     fan(): void {
         if (!this.ok('fan', 0.1)) return;
+        if (this.clip('gust', 0.45)) return;
         this.noise(0.7, 0.14, 1400);
         this.tone(120, 0.6, 'triangle', 0.05, 180);
         this.tone(500, 0.5, 'sine', 0.06, 900, 0.2);
     }
     warp(out = false): void {
         if (!this.ok(out ? 'warpout' : 'warp', 0.05)) return;
+        if (this.clip('warp', 0.45, { rate: out ? 1.4 : 1.05 })) return;
         if (out) {
             this.tone(300, 0.18, 'sine', 0.18, 1200);
             this.tone(600, 0.14, 'triangle', 0.06, 2000, 0.05);
@@ -224,14 +348,60 @@ export class Sfx {
     }
     copy(): void {
         if (!this.ok('copy', 0.1)) return;
+        if (this.clip('printer', 0.4, { rate: 1.3 })) return;
         this.tone(880, 0.07, 'square', 0.06, undefined, 0);
         this.tone(880, 0.07, 'square', 0.06, undefined, 0.12);
         this.tone(700, 0.12, 'sine', 0.2, 1050, 0.3);
         this.tone(1050, 0.14, 'sine', 0.2, 1400, 0.42);
     }
 
-    boxLand(): void {
-        if (!this.ok('box', 0.05)) return;
+    /** Out of paper: the printer grinds and gives up. */
+    jam(): void {
+        if (!this.ok('jam', 0.1)) return;
+        if (this.clip('printerStuck', 0.36, { rate: 0.85 })) return;
+        this.tone(220, 0.1, 'square', 0.05);
+        this.tone(180, 0.14, 'square', 0.05, undefined, 0.14);
+    }
+
+    /** A cat going round and round. */
+    dizzy(): void {
+        if (!this.ok('dizzy', 0.3)) return;
+        if (this.clip('fall', 0.3, { rate: 1.2 })) return;
+        this.tone(700, 0.6, 'sine', 0.08, 300);
+    }
+
+    /** Home at last: every world's box, bed, saucer, coffin, charger or cushion lands its own way. */
+    home(dest: string, right = true): void {
+        if (!this.ok('home', 0.05)) return;
+        const rate = right ? 1 : 0.78;
+        switch (this.effects ? dest : '') {
+            case 'bed':
+                this.clip('fwoomp', 0.6, { rate });
+                this.clip('blanket', 0.28, { rate, delay: 0.16 });
+                break;
+            case 'ufo':
+                this.clip('ufo', 0.55, { rate });
+                this.clip('fwoomp', 0.3, { rate: rate * 1.3 });
+                break;
+            case 'coffin':
+                this.clip('creak', 0.34, { rate: rate * 1.4 });
+                this.clip('cardboard', 0.6, { rate: rate * 0.72, delay: 0.42 });
+                break;
+            case 'charger':
+                this.clip('magnet', 0.5, { rate: rate * 1.5 });
+                if (right) this.clip('charger', 0.55, { delay: 0.12, vary: 0.02 });
+                break;
+            case 'cushion':
+                this.clip('fwoomp', 0.62, { rate: rate * 0.88 });
+                if (right) this.clip('harp', 0.18, { rate: 1.5, delay: 0.12, vary: 0.02 });
+                break;
+            default:
+                if (!this.clip('cardboard', 0.62, { rate })) this.boxLand();
+        }
+        if (!right) this.clip('deny', 0.16, { delay: 0.1 });
+    }
+
+    private boxLand(): void {
         this.tone(120, 0.16, 'sine', 0.45, 70);
         this.noise(0.1, 0.25, 900);
         this.noise(0.05, 0.12, 3000, 0.05);
@@ -239,6 +409,7 @@ export class Sfx {
 
     bonk(): void {
         if (!this.ok('bonk', 0.08)) return;
+        if (this.clip('bonk', 0.75)) return;
         this.tone(240, 0.12, 'square', 0.12, 120);
         this.tone(1800, 0.25, 'sine', 0.06, 1700, 0.05);
         this.tone(2400, 0.25, 'sine', 0.04, 2300, 0.1);
@@ -246,12 +417,14 @@ export class Sfx {
 
     splash(): void {
         if (!this.ok('splash', 0.08)) return;
+        if (this.clip('splash', 0.6)) return;
         this.noise(0.3, 0.3, 2200);
         [900, 1300, 1100].forEach((f, i) => this.tone(f, 0.06, 'sine', 0.08, f * 1.6, 0.04 + i * 0.05));
     }
 
     whoosh(): void {
         if (!this.ok('whoosh', 0.1)) return;
+        if (this.clip('whistleDown', 0.3, { rate: 2 })) return;
         this.noise(0.4, 0.12, 1500);
         this.tone(500, 0.4, 'sine', 0.06, 200);
     }
@@ -260,39 +433,51 @@ export class Sfx {
 
     place(): void {
         if (!this.ok('place', 0.04)) return;
+        if (this.clip('place', 0.5, { vary: 0.1 })) return;
         this.tone(300, 0.07, 'sine', 0.35, 180);
         this.noise(0.04, 0.1, 2000);
     }
 
     pick(): void {
         if (!this.ok('pick', 0.04)) return;
+        if (this.clip('pick', 0.34, { vary: 0.1 })) return;
         this.tone(500, 0.06, 'sine', 0.18, 700);
     }
 
     rotate(): void {
         if (!this.ok('rot', 0.04)) return;
+        if (this.clip('click', 0.32, { vary: 0.1 })) return;
         this.tone(700, 0.05, 'triangle', 0.15, 900);
         this.tone(1000, 0.04, 'triangle', 0.1, undefined, 0.04);
     }
 
     remove(): void {
         if (!this.ok('rem', 0.04)) return;
+        if (this.clip('remove', 0.42, { vary: 0.08 })) return;
         this.tone(600, 0.15, 'sine', 0.2, 200);
     }
 
     tap(): void {
         if (!this.ok('tap', 0.03)) return;
+        if (this.clip('tap', 0.24)) return;
         this.tone(800, 0.04, 'sine', 0.12);
     }
 
     deny(): void {
         if (!this.ok('deny', 0.1)) return;
+        if (this.clip('deny', 0.2, { vary: 0.02 })) return;
         this.tone(220, 0.1, 'square', 0.06);
         this.tone(180, 0.12, 'square', 0.06, undefined, 0.09);
     }
 
+    /** Level done: up the toy xylophone, then the happy chime; the party horn comes with the confetti. */
     jingle(): void {
         if (!this.ctx || this.muted) return;
+        if (this.clip('xylo', 0.5, { vary: 0 })) {
+            this.clip('chime', 0.5, { vary: 0, delay: 0.42 });
+            this.clip('party', 0.2, { vary: 0.06, delay: 0.5 });
+            return;
+        }
         const notes = [523, 659, 784, 1047, 784, 1047, 1319];
         const times = [0, 0.1, 0.2, 0.3, 0.45, 0.55, 0.65];
         notes.forEach((f, i) => {
@@ -304,6 +489,7 @@ export class Sfx {
     /** Sad trombone-ish "wah wah". */
     fail(): void {
         if (!this.ctx || this.muted) return;
+        if (this.clip('lose', 0.5, { vary: 0 })) return;
         [
             [392, 370],
             [370, 349],
@@ -315,9 +501,23 @@ export class Sfx {
 
     // ------------------------------------------------------------ themed machines & UI
 
+    /** A costume machine starts to work; what it makes sounds when it lands on the cat (gear, form). */
+    machine(): void {
+        if (!this.ok('machine', 0.08)) return;
+        if (!this.clip('click', 0.34, { rate: 0.72 })) this.tone(260, 0.08, 'triangle', 0.1, 340);
+    }
+
     /** Gear clicked on: antennas boing, wings flap, cloak swish, armour clank, crown sparkle. */
     gear(kind: 'antenna' | 'wings' | 'cloak' | 'armour' | 'crown' | string): void {
         if (!this.ok('gear', 0.08)) return;
+        if (this.effects) {
+            if (kind === 'wings') for (let i = 0; i < 3; i++) this.clip('wing', 0.5 - i * 0.1, { rate: 1.25, delay: i * 0.13 });
+            else if (kind === 'cloak') this.clip('cloak', 0.6, { rate: 0.85 });
+            else if (kind === 'armour') this.clip('clank', 0.6);
+            else if (kind === 'antenna') this.clip('antenna', 0.42, { rate: 1.15 });
+            else this.clip('harp', 0.45, { vary: 0.02 });
+            return;
+        }
         switch (kind) {
             case 'antenna':
                 this.tone(900, 0.18, 'sine', 0.16, 1800);
@@ -345,6 +545,10 @@ export class Sfx {
     /** Already wearing it: a little "nope" double tick. */
     gearMax(): void {
         if (!this.ok('gearmax', 0.1)) return;
+        if (this.clip('click', 0.3, { rate: 0.8 })) {
+            this.clip('click', 0.3, { rate: 0.66, delay: 0.1 });
+            return;
+        }
         this.tone(500, 0.06, 'square', 0.05);
         this.tone(420, 0.08, 'square', 0.05, undefined, 0.08);
     }
@@ -352,6 +556,16 @@ export class Sfx {
     /** Spooky / robotic transformation. */
     form(kind: string | undefined): void {
         if (!this.ok('form', 0.1)) return;
+        if (this.effects) {
+            if (kind === 'robot') this.clip('robot', 0.4, { rate: 1.1, vary: 0.02 });
+            else if (kind === 'skeleton') this.clip('bones', 0.55);
+            else if (kind === 'ghost') this.clip('ghost', 0.5);
+            else if (kind === 'vampire') {
+                this.clip('cloak', 0.5, { rate: 0.7 });
+                this.clip('ghost', 0.4, { rate: 0.7 });
+            } else this.clip('blanket', 0.3);
+            return;
+        }
         if (kind === 'robot') {
             [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.08, 'square', 0.05, undefined, i * 0.07));
             this.tone(220, 0.35, 'sawtooth', 0.04, 880, 0.05);
@@ -372,6 +586,7 @@ export class Sfx {
     /** Magnet clunk and hum (robot cats only). */
     magnet(): void {
         if (!this.ok('magnet', 0.1)) return;
+        if (this.clip('magnet', 0.45)) return;
         this.tone(110, 0.25, 'sawtooth', 0.05, 220);
         this.tone(1400, 0.08, 'square', 0.04, 900, 0.18);
     }
@@ -379,6 +594,10 @@ export class Sfx {
     /** Little wing flutters over water. */
     flutter(): void {
         if (!this.ok('flutter', 0.05)) return;
+        if (this.effects) {
+            for (let i = 0; i < 2; i++) this.clip('wing', 0.3, { rate: 1.5, delay: i * 0.1 });
+            return;
+        }
         for (let i = 0; i < 3; i++) this.noise(0.04, 0.12, 2200, i * 0.06);
     }
 
@@ -414,6 +633,7 @@ export class Sfx {
     /** A world opens: rising arpeggio with a shimmering tail. */
     unlockFanfare(): void {
         if (!this.ctx || this.muted) return;
+        if (this.clip('bigHarp', 0.5, { vary: 0 })) return;
         [523, 659, 784, 1046, 1318].forEach((f, i) => {
             this.tone(f, 0.28, 'triangle', 0.12, undefined, i * 0.09);
             this.tone(f * 2, 0.2, 'sine', 0.04, undefined, i * 0.09 + 0.02);
@@ -425,6 +645,7 @@ export class Sfx {
     /** Soft page-turn swish between screens. */
     swish(): void {
         if (!this.ok('swish', 0.15)) return;
+        if (this.clip('page', 0.3)) return;
         this.noise(0.18, 0.06, 2600);
     }
 

@@ -47,7 +47,6 @@
                 <span id="peekText" role="status"></span>
                 <canvas id="peekPaw" aria-hidden="true"></canvas>
                 <div id="peekCat"></div>
-                <button id="btnTipAction" class="hidden">Show me?</button>
             </div>
         </main>
 
@@ -61,26 +60,11 @@
                 </div>
                 <!-- The signature paw: the whole paw (toes, pad and the gaps between) is the button -->
                 <button id="btnPlay" class="paw" title="Play (Space)" aria-label="Play">
-                    <svg viewBox="0 0 100 94" aria-hidden="true">
-                        <g class="pawShadow" transform="translate(0 5)">
-                            <ellipse cx="17" cy="37" rx="11.5" ry="14" transform="rotate(-28 17 37)" />
-                            <ellipse cx="37.5" cy="17" rx="11.5" ry="14" transform="rotate(-9 37.5 17)" />
-                            <ellipse cx="62.5" cy="17" rx="11.5" ry="14" transform="rotate(9 62.5 17)" />
-                            <ellipse cx="83" cy="37" rx="11.5" ry="14" transform="rotate(28 83 37)" />
-                            <path d="M50 39 C71 39 85 55 83 71 C81 86 66 90 50 85 C34 90 19 86 17 71 C15 55 29 39 50 39 Z" />
-                        </g>
-                        <g class="pawBody">
-                            <ellipse class="toe" cx="17" cy="37" rx="11.5" ry="14" transform="rotate(-28 17 37)" />
-                            <ellipse class="toe" cx="37.5" cy="17" rx="11.5" ry="14" transform="rotate(-9 37.5 17)" />
-                            <ellipse class="toe" cx="62.5" cy="17" rx="11.5" ry="14" transform="rotate(9 62.5 17)" />
-                            <ellipse class="toe" cx="83" cy="37" rx="11.5" ry="14" transform="rotate(28 83 37)" />
-                            <path class="pad" d="M50 39 C71 39 85 55 83 71 C81 86 66 90 50 85 C34 90 19 86 17 71 C15 55 29 39 50 39 Z" />
-                            <ellipse class="shine" cx="36" cy="51" rx="9" ry="4.5" transform="rotate(-25 36 51)" />
-                            <ellipse class="shine" cx="33" cy="12" rx="4" ry="2.2" transform="rotate(-30 33 12)" />
-                            <ellipse class="shine" cx="58" cy="11" rx="4" ry="2.2" transform="rotate(-10 58 11)" />
-                        </g>
-                        <g id="pawIcon"></g>
-                    </svg>
+                    <span class="pawArt" aria-hidden="true">
+                        <img class="isPlay" src="./ui/paw-play.webp" width="400" height="400" alt="" draggable="false" />
+                        <img class="isStop" src="./ui/paw-stop.webp" width="400" height="400" alt="" draggable="false" />
+                        <img class="isRetry" src="./ui/paw-retry.webp" width="400" height="400" alt="" draggable="false" />
+                    </span>
                     <b id="pawLabel" class="hidden">Try again</b>
                 </button>
                 <div class="ctlSide right">
@@ -97,24 +81,7 @@
             </div>
             <div id="winCats" aria-hidden="true"></div>
             <button id="btnNext" class="paw winPaw">
-                <svg viewBox="0 0 100 94" aria-hidden="true">
-                    <g class="pawShadow" transform="translate(0 5)">
-                        <ellipse class="toe" cx="17" cy="37" rx="11.5" ry="14" transform="rotate(-28 17 37)" />
-                        <ellipse class="toe" cx="37.5" cy="17" rx="11.5" ry="14" transform="rotate(-9 37.5 17)" />
-                        <ellipse class="toe" cx="62.5" cy="17" rx="11.5" ry="14" transform="rotate(9 62.5 17)" />
-                        <ellipse class="toe" cx="83" cy="37" rx="11.5" ry="14" transform="rotate(28 83 37)" />
-                        <path class="pad" d="M50 39 C71 39 85 55 83 71 C81 86 66 90 50 85 C34 90 19 86 17 71 C15 55 29 39 50 39 Z" />
-                    </g>
-                    <g class="pawBody">
-                        <ellipse class="toe" cx="17" cy="37" rx="11.5" ry="14" transform="rotate(-28 17 37)" />
-                        <ellipse class="toe" cx="37.5" cy="17" rx="11.5" ry="14" transform="rotate(-9 37.5 17)" />
-                        <ellipse class="toe" cx="62.5" cy="17" rx="11.5" ry="14" transform="rotate(9 62.5 17)" />
-                        <ellipse class="toe" cx="83" cy="37" rx="11.5" ry="14" transform="rotate(28 83 37)" />
-                        <path class="pad" d="M50 39 C71 39 85 55 83 71 C81 86 66 90 50 85 C34 90 19 86 17 71 C15 55 29 39 50 39 Z" />
-                        <ellipse class="shine" cx="36" cy="51" rx="9" ry="4.5" transform="rotate(-25 36 51)" />
-                        <path class="arrow" d="M33 65 H65 M54 53 L66 65 L54 77" />
-                    </g>
-                </svg>
+                <span class="pawArt" aria-hidden="true"><img src="./ui/paw-next.webp" width="400" height="400" alt="" draggable="false" /></span>
                 <b id="nextLabel">Next level</b>
             </button>
         </div>
@@ -126,21 +93,12 @@
     <section id="menuScreen" class="screen hidden">
         <div class="logo">
             <small>a cat parcel adventure</small>
-            <h1>Purrcel<br />Post</h1>
+            <h1><img src="./ui/title.webp" width="1000" height="638" alt="Purrcel Post" draggable="false" /></h1>
         </div>
         <div class="dock">
             <button id="btnMenuWorlds" class="dockBtn"><span class="ic"></span>Worlds</button>
             <button id="btnMenuPlay" class="bigPaw" aria-label="Play">
-                <svg viewBox="0 0 100 94" aria-hidden="true">
-                    <g class="pawBody">
-                        <ellipse class="toe" cx="17" cy="37" rx="11.5" ry="14" transform="rotate(-28 17 37)" />
-                        <ellipse class="toe" cx="37.5" cy="17" rx="11.5" ry="14" transform="rotate(-9 37.5 17)" />
-                        <ellipse class="toe" cx="62.5" cy="17" rx="11.5" ry="14" transform="rotate(9 62.5 17)" />
-                        <ellipse class="toe" cx="83" cy="37" rx="11.5" ry="14" transform="rotate(28 83 37)" />
-                        <path class="pad" d="M50 39 C71 39 85 55 83 71 C81 86 66 90 50 85 C34 90 19 86 17 71 C15 55 29 39 50 39 Z" />
-                        <path class="tri" d="M43 56 L62 66.5 L43 77 Z" />
-                    </g>
-                </svg>
+                <span class="pawArt" aria-hidden="true"><img src="./ui/paw-play.webp" width="400" height="400" alt="" draggable="false" /></span>
                 <b id="menuPlayLbl">Play</b>
                 <small id="menuContinueSub"></small>
             </button>

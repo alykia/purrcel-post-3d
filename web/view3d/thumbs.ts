@@ -12,10 +12,15 @@ import { CatForm, CatColor } from '../../scripts/DATA_Cats';
 import { Mood } from '../../scripts/SIM_Run';
 import { WorldDef } from '../../scripts/DATA_Worlds';
 import { isSettled, model } from './assets';
-import { CatRig } from './catRig';
+import { CatRig, GEAR_SCALE } from './catRig';
 import { MachineObj } from './machines';
 
 const RES = 160;
+
+/** Fluffy cat icons are framed this much wider, for their fur: draw them this much bigger. */
+export const FLUFF_ROOM = 1.2;
+/** Framing of a peeking goal cat, in units of a medium cat (0.62 wide). */
+export const PEEK = { frame: 1.5, look: 0.32, ledge: 0.29, body: 0.62 };
 
 export interface MachineThumb {
     type: ComponentType;
@@ -50,6 +55,7 @@ export class Thumbs {
         key.position.set(-3, 6, 5);
         const rim = new THREE.DirectionalLight('#ffffff', 0.6);
         rim.position.set(4, 3, -4);
+        for (const l of [hemi, key, rim]) l.layers.enableAll();
         this.scene.add(hemi, key, rim);
     }
 
@@ -132,22 +138,57 @@ export class Thumbs {
         return out;
     }
 
+    private poseRig(attrs: CatAttrs, mood: Mood | null, heading: number): CatRig {
+        if (!this.rig) {
+            this.rig = new CatRig();
+            this.rig.puff = 1;
+        }
+        // Settle the pose (heading easing, face cell) with a few updates.
+        const pose = { key: 'thumb', X: 0, Y: 0, Z: 0, heading, attrs, bob: 0, walk: 0, mood, squash: 0, rot: 0, alpha: 1, seed: 1.3, scale: 1, belly: 0, air: false, breathe: false };
+        for (let i = 0; i < 40; i++) this.rig.update(pose, 2 + i * 0.05, 0.05);
+        return this.rig;
+    }
+
+    /**
+     * A goal cat peeking over a ledge, facing us: the cat, and its front paws on their own to lay over
+     * the ledge. Both pictures cover PEEK.frame cat-units; the ledge's top runs PEEK.ledge below the middle.
+     */
+    peek(attrs: CatAttrs): { cat: HTMLCanvasElement; paws: HTMLCanvasElement } | null {
+        if (!model('mochi-cat')) return null;
+        const key = `peek|${catKey(attrs)}|${this.generation}`;
+        const hit = this.cache.get(key);
+        const hitPaws = this.cache.get(`${key}|paws`);
+        if (hit && hitPaws) return { cat: hit, paws: hitPaws };
+        const rig = this.poseRig(attrs, 'happy', 0);
+        const unit = GEAR_SCALE[attrs.size];
+        const snap = (layer: number) => {
+            this.camera.layers.set(layer);
+            return this.shoot(rig.root, PEEK.frame * unit, PEEK.look * unit, 10);
+        };
+        rig.root.scale.set(0.94, 1.12, 1); // sitting up: a little taller and rounder
+        rig.pawLayer(1);
+        const cat = snap(0);
+        const paws = snap(1);
+        rig.pawLayer(0);
+        rig.root.scale.set(1, 1, 1);
+        this.camera.layers.set(0);
+        this.cache.set(key, cat);
+        this.cache.set(`${key}|paws`, paws);
+        return { cat, paws };
+    }
+
     /** A cat icon: three-quarter front view so the round face reads. */
     cat(attrs: CatAttrs, mood: Mood | null = null, heading = 0.35): HTMLCanvasElement | null {
         if (!model('mochi-cat')) return null;
         const key = `cat|${catKey(attrs)}|${mood ?? ''}|${heading}|${this.generation}`;
         const hit = this.cache.get(key);
         if (hit) return hit;
-        if (!this.rig) this.rig = new CatRig();
-        const rig = this.rig;
-        // Settle the pose (heading easing, face cell) with a few updates.
-        const pose = { key: 'thumb', X: 0, Y: 0, Z: 0, heading, attrs, bob: 0, walk: 0, mood, squash: 0, rot: 0, alpha: 1, seed: 1.3, scale: 1, belly: 0, air: false, breathe: false };
-        for (let i = 0; i < 40; i++) rig.update(pose, 2 + i * 0.05, 0.05);
+        const rig = this.poseRig(attrs, mood, heading);
         // Frame on the cat's size so small cats look small and big ones big, like the board.
         const box = new THREE.Box3().setFromObject(rig.root);
         const size = box.getSize(new THREE.Vector3());
         const big = Math.max(size.x, size.y, size.z);
-        const frame = big * 0.98 + 0.12;
+        const frame = (big * 0.98 + 0.12) * (attrs.fluffy ? FLUFF_ROOM : 1);
         const c = this.shoot(rig.root, frame, box.min.y + size.y * 0.45 + frame * 0.04, 18);
         this.cache.set(key, c);
         return c;

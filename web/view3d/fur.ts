@@ -29,6 +29,7 @@ uniform float uUnit; // this cat's scale
 uniform float uGrow;
 uniform float uTrim;
 uniform float uCape;
+uniform float uPuff;
 uniform float uTime;
 uniform vec3 uSway;
 varying vec3 vFurP;
@@ -69,6 +70,10 @@ vec3 transformed = vec3( position );
         comb = mix( vec3( 0.0, -0.75, -0.25 ), vec3( 0.0, 0.1, -0.8 ), top );
         comb += vec3( sign( q.x ) * 0.35, 0.0, 0.0 ) * bump( m, vec3( 0.27, 0.25, 0.10 ), vec3( 0.1 ) );
         len *= uTrim;
+        // icons exaggerate: a pompom, its fur standing straight out
+        len *= 1.0 + 1.15 * uPuff;
+        comb *= 1.0 - 0.6 * uPuff;
+        len *= 1.0 - 0.6 * uPuff * bump( m, vec3( 0.13, 0.46, 0.06 ), vec3( 0.13, 0.11, 0.14 ) );
         // a cape presses the fur flat on the back and sides
         len *= 1.0 - 0.8 * uCape * smoothstep( 0.25, 0.15, q.z ) * smoothstep( 0.47, 0.38, q.y );
     } else if ( aFur.y < 1.5 ) {
@@ -98,6 +103,7 @@ uniform vec3 uBase;
 uniform vec3 uStripe;
 uniform vec3 uCream;
 uniform vec3 uPink;
+uniform float uPuff;
 varying vec3 vFurP;
 varying vec3 vFurN;
 varying float vFurH;
@@ -114,8 +120,8 @@ const FRAG_BODY = /* glsl */ `
 vec4 mk = texture2D( map, vMapUv );
 if ( vFurLen < 0.006 || mk.b > 0.5 ) discard;
 {
-    const float LOCK = 0.1;
-    const float HAIR = 0.021;
+    float LOCK = 0.1 * ( 1.0 + 0.45 * uPuff );
+    float HAIR = 0.021 * ( 1.0 + 0.5 * uPuff );
     // nearest lock: hairs gather toward its middle, so every lock ends in a soft point
     vec3 cp = vFurP / LOCK;
     vec3 ci = floor( cp - 0.5 );
@@ -194,6 +200,7 @@ export class FurCoat {
         uGrow: { value: 1 },
         uTrim: { value: 1 },
         uCape: { value: 0 },
+        uPuff: { value: 0 },
         uTime: { value: 0 },
         uSway: { value: new THREE.Vector3() },
         uBase: { value: new THREE.Color() },
@@ -231,13 +238,14 @@ export class FurCoat {
         for (const m of this.meshes) m.visible = v;
     }
 
-    look(c: FurColors, like: THREE.MeshStandardMaterial, trim: number, cape: boolean): void {
+    look(c: FurColors, like: THREE.MeshStandardMaterial, trim: number, cape: boolean, puff = 0): void {
         this.u.uBase.value.copy(c.base);
         this.u.uStripe.value.copy(c.stripe);
         this.u.uCream.value.copy(c.cream);
         this.u.uPink.value.copy(c.pink);
         this.u.uTrim.value = trim;
         this.u.uCape.value = cape ? 1 : 0;
+        this.u.uPuff.value = puff;
         this.mat.metalness = like.metalness * 0.5;
         this.mat.emissive.copy(like.emissive);
         this.mat.emissiveIntensity = like.emissiveIntensity;

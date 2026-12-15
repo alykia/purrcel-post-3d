@@ -331,56 +331,42 @@ button {
     place-items: center;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
-    --paw: #ff9fbd;
-    --paw-dark: #e0628a;
-    --paw-toe: #ffb3cb;
 }
 
-.paw svg {
-    width: 120px;
-    height: 113px;
-    overflow: visible;
-    transform-origin: 50% 85%;
-    transition: transform 0.08s ease-out;
-    filter: drop-shadow(0 6px 6px rgba(150, 60, 80, 0.22));
+/* the paw is a drawing in the title's mochi style: public/ui/paw-*.webp */
+.pawArt {
+    display: grid;
     pointer-events: none; /* the whole button box is the hitbox: no dead zones between pads */
 }
 
-.paw .pawShadow {
-    fill: var(--paw-dark);
+.pawArt img {
+    grid-area: 1 / 1;
+    display: block;
+    width: 100%;
+    height: 100%;
 }
 
-.paw .toe {
-    fill: var(--paw-toe);
-    stroke: var(--paw-dark);
-    stroke-width: 2.5;
+.paw .pawArt {
+    width: 120px;
+    height: 120px;
+    transform-origin: 50% 85%;
+    transition: transform 0.08s ease-out;
+    filter: drop-shadow(0 5px 5px rgba(90, 45, 20, 0.28));
 }
 
-.paw .pad {
-    fill: var(--paw);
-    stroke: var(--paw-dark);
-    stroke-width: 2.5;
-}
-
-.paw .shine {
-    fill: #fff;
-    opacity: 0.55;
-}
-
-#pawIcon {
-    fill: #fff;
-    stroke: #fff;
-    stroke-width: 3;
-    stroke-linejoin: round;
-    stroke-linecap: round;
+/* play, stop and try again are all loaded: only the one in use shows */
+#btnPlay:not(.stop):not(.retry) img:not(.isPlay),
+#btnPlay.stop img:not(.isStop),
+#btnPlay.retry img:not(.isRetry) {
+    visibility: hidden;
 }
 
 /* press: squash down; release: spring back with a little wobble */
-.paw.pressed svg {
+.paw.pressed .pawArt {
     transform: translateY(4px) scale(1.1, 0.84);
 }
 
-.paw.boing svg {
+.paw.boing .pawArt {
     animation: pawBoing 0.42s cubic-bezier(0.3, 1.6, 0.5, 1);
 }
 
@@ -399,20 +385,8 @@ button {
     }
 }
 
-.paw.stop {
-    --paw: #ff8a7a;
-    --paw-dark: #d4503f;
-    --paw-toe: #ffa597;
-}
-
-.paw.retry {
-    --paw: #ffb26b;
-    --paw-dark: #d9813a;
-    --paw-toe: #ffc690;
-}
-
 /* everything placed: the paw wiggles, begging to be pressed */
-.paw.ready:not(.pressed):not(.boing) svg {
+.paw.ready:not(.pressed):not(.boing) .pawArt {
     animation: pawWiggle 1.6s ease-in-out infinite;
 }
 
@@ -547,6 +521,38 @@ button {
     }
 }
 
+/* how many hints this level has left */
+#btnHint {
+    position: relative;
+}
+
+.hintsLeft {
+    position: absolute;
+    right: -5px;
+    top: -6px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 4px;
+    border-radius: 10px;
+    background: #ff8fae;
+    box-shadow: 0 0 0 2px #fffdfb, 0 2px 3px 1px rgba(60, 30, 40, 0.25);
+    color: #4a3040;
+    font-size: 13px;
+    font-style: normal;
+    font-weight: 900;
+    line-height: 20px;
+    text-align: center;
+    pointer-events: none;
+}
+
+#btnHint.none svg {
+    opacity: 0.4;
+}
+
+#btnHint.none .hintsLeft {
+    background: #e3d9d4;
+}
+
 .topRight {
     display: flex;
     gap: 6px;
@@ -652,16 +658,17 @@ body:not([data-screen='game']) #app {
 
 .logo h1 {
     margin: 8px 0 0;
-    font-size: clamp(48px, min(19vw, 9.2vh), 96px);
-    line-height: 0.88;
-    font-weight: 900;
-    color: #fff;
-    letter-spacing: -0.02em;
-    -webkit-text-stroke: 3px #6b3d1f;
-    paint-order: stroke fill;
-    text-shadow: 0 6px 0 #6b3d1f, 0 12px 24px rgba(107, 61, 31, 0.3);
     transform: rotate(-3deg);
     animation: wobble 4s ease-in-out infinite;
+}
+
+/* the title is a drawing: public/ui/title.webp */
+.logo h1 img {
+    display: block;
+    width: min(66vw, 28.5vh, 320px);
+    height: auto;
+    margin: 0 auto;
+    filter: drop-shadow(0 8px 12px rgba(107, 61, 31, 0.28));
 }
 
 .bigPaw {
@@ -678,21 +685,6 @@ body:not([data-screen='game']) #app {
 
 .bigPaw:active {
     transform: scale(0.92, 0.86) translateY(6px);
-}
-
-.bigPaw svg {
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-}
-
-.bigPaw .toe,
-.bigPaw .pad {
-    fill: #ff9cbc;
-}
-
-.bigPaw .tri {
-    fill: #fff;
 }
 
 .pill .ic {
@@ -970,36 +962,23 @@ body:not([data-screen='game']) #app {
 
 .sizeTag {
     position: absolute;
-    right: 4px;
-    bottom: 1px;
-    min-width: 14px;
-    height: 14px;
+    right: 0;
+    bottom: -3px;
+    min-width: 19px;
+    height: 19px;
     border-radius: 7px;
     display: grid;
     place-items: center;
-    background: #fff;
-    color: #4a3040;
-    box-shadow: 0 0 0 1.5px rgba(74, 48, 64, 0.35);
+    background: #3d2236;
+    color: #fff;
+    box-shadow: 0 0 0 1.5px rgba(255, 250, 243, 0.92), 0 2px 3px rgba(40, 15, 35, 0.35);
     font-style: normal;
-    font-size: 9.5px;
+    font-size: 14px;
     font-weight: 900;
     line-height: 1;
 }
 
-.wishCats figure b {
-    position: absolute;
-    left: -3px;
-    bottom: 0;
-    padding: 0 4px;
-    border-radius: 8px;
-    box-shadow: 0 0 0 1.5px #fff;
-    background: #4a3040;
-    color: #fff;
-    font-size: 11px;
-    line-height: 15px;
-}
-
-/* ---- thought bubbles: what each delivery spot wants ---- */
+/* ---- what each delivery spot wants: its cats peek over a bar with their sizes ---- */
 #wishes {
     position: absolute;
     inset: 0;
@@ -1036,51 +1015,85 @@ body:not([data-screen='game']) #app {
     position: absolute;
     left: 0;
     top: 0;
+    z-index: 1;
     display: grid;
     place-items: center;
     transition: opacity 0.15s;
 }
 
-.wish > svg {
+.wishBar {
     position: absolute;
-    left: 0;
-    top: 0;
-    overflow: visible;
-    filter: drop-shadow(0 3px 3px rgba(60, 30, 40, 0.22));
+    inset: auto 0 0;
+    z-index: 2;
+    height: var(--bar);
+    border-radius: calc(var(--bar) / 2);
+    background: linear-gradient(#53304b, #3d2236 55%);
+    box-shadow: 0 0 0 2.5px var(--rim, var(--c)), 0 5px 0 1px color-mix(in srgb, var(--rim, var(--c)) 62%, #2a1030), 0 8px 8px 1px rgba(40, 15, 35, 0.28);
 }
 
-.wish .puff {
-    fill: #fffdfb;
+.wish.bad {
+    --rim: #f0424d;
 }
 
-.wish .rim {
-    fill: color-mix(in srgb, var(--c) 55%, #8a7a90);
+.wish.ok {
+    --rim: #3fcf6e;
 }
 
-.wish.bad .rim {
-    fill: #e5404a;
-}
-
-.wish.ok .rim {
-    fill: #3fbf6a;
-}
-
+/* no transform here: the bar slips in between each cat and its paws */
 .wishCats {
-    position: relative;
     display: flex;
     align-items: flex-end;
+    justify-content: center;
+    align-self: end;
     width: max-content;
-    padding-top: 2px;
 }
 
 .wishCats figure {
-    margin: 0 -4px;
+    margin: 0 -1px;
+}
+
+.wishCats canvas {
+    position: absolute;
+    left: 50%;
+}
+
+.wishCats .cat {
+    z-index: 1;
+    filter: drop-shadow(0 0 1px rgba(50, 20, 45, 0.75)) drop-shadow(0 2px 2px rgba(50, 20, 45, 0.25));
+}
+
+.wishCats .paws {
+    z-index: 3;
+    filter: drop-shadow(0 1.5px 1px rgba(20, 5, 20, 0.5));
+}
+
+.wishCats b {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 4;
+    height: var(--bar);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    color: #fff;
+    font-size: calc(var(--bar) * 0.92);
+    font-weight: 900;
+    line-height: 1;
+    -webkit-text-stroke: 0.6px #fff;
+}
+
+.wishCats b small {
+    font-size: 0.66em;
+    color: #ffd65a;
+    -webkit-text-stroke: 0;
 }
 
 .wish .tag {
     position: absolute;
     left: 50%;
-    top: -9px;
+    top: -11px;
+    z-index: 5;
     transform: translateX(-50%);
     min-width: 21px;
     padding: 0 6px;
@@ -1301,40 +1314,6 @@ body:not([data-screen='game']) #app {
     scale: -1 1;
 }
 
-/* the sign hanging on it */
-#btnTipAction {
-    position: absolute;
-    right: 12px;
-    top: 52px;
-    min-width: 92px;
-    height: 44px;
-    border-radius: 13px;
-    background: #ffd65a;
-    box-shadow: 0 4px 0 #d79a1c, inset 0 0 0 2.5px #ffe799;
-    color: #4a3040;
-    font-size: 15px;
-    font-weight: 900;
-    white-space: nowrap;
-    pointer-events: auto;
-    rotate: -3deg;
-}
-
-#peek.left #btnTipAction {
-    right: auto;
-    left: 12px;
-    rotate: 3deg;
-}
-
-#peek.under #btnTipAction {
-    top: auto;
-    bottom: 52px;
-}
-
-#btnTipAction:active {
-    translate: 0 3px;
-    box-shadow: 0 1px 0 #d79a1c, inset 0 0 0 2.5px #ffe799;
-}
-
 @keyframes peekIn {
     from {
         translate: 70px 0;
@@ -1539,9 +1518,9 @@ body.running:not(.failed) #tray {
     margin: -16px 0 0;
 }
 
-#controls .paw svg {
+#controls .paw .pawArt {
     width: 106px;
-    height: 100px;
+    height: 106px;
 }
 
 #pawLabel {
@@ -1606,9 +1585,9 @@ body.running:not(.failed) #tray {
         height: 88px;
         margin-top: -14px;
     }
-    #controls .paw svg {
+    #controls .paw .pawArt {
         width: 92px;
-        height: 87px;
+        height: 92px;
     }
     #bottom {
         padding-bottom: 8px;
@@ -1756,21 +1735,13 @@ body.won :is(#shelf, #bottom, #wishes, #board, #peek, #railMsg, #toolbar, #btnBi
     animation: pop 0.5s 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
 
-.winPaw svg {
-    width: 144px;
-    height: 136px;
+.winPaw .pawArt {
+    width: 142px;
+    height: 142px;
     animation: breathe 2s ease-in-out infinite;
 }
 
-.winPaw .arrow {
-    fill: none;
-    stroke: #fff;
-    stroke-width: 8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-}
-
-.winPaw:active svg {
+.winPaw:active .pawArt {
     transform: scale(1.06, 0.88);
     animation: none;
 }
@@ -1793,9 +1764,9 @@ body.won :is(#shelf, #bottom, #wishes, #board, #peek, #railMsg, #toolbar, #btnBi
         width: 124px;
         height: 132px;
     }
-    .winPaw svg {
-        width: 108px;
-        height: 102px;
+    .winPaw .pawArt {
+        width: 106px;
+        height: 106px;
     }
     .winPaw b {
         font-size: 21px;
@@ -1980,12 +1951,14 @@ body.won :is(#shelf, #bottom, #wishes, #board, #peek, #railMsg, #toolbar, #btnBi
     animation: none;
 }
 
-.dock .bigPaw svg {
+.dock .bigPaw .pawArt {
     position: absolute;
-    bottom: 46px;
-    width: 136px;
-    height: 128px;
-    filter: drop-shadow(0 6px 0 #d8608a) drop-shadow(0 10px 12px rgba(120, 40, 70, 0.25));
+    bottom: 40px;
+    width: min(184px, 23.5vh);
+    height: auto;
+    aspect-ratio: 1;
+    pointer-events: auto; /* the paw stands above the button box: its toes must be tappable too */
+    filter: drop-shadow(0 6px 8px rgba(90, 45, 20, 0.28));
     animation: breathe 2.4s ease-in-out infinite;
 }
 
@@ -1993,7 +1966,7 @@ body.won :is(#shelf, #bottom, #wishes, #board, #peek, #railMsg, #toolbar, #btnBi
     transform: none;
 }
 
-.dock .bigPaw:active svg {
+.dock .bigPaw:active .pawArt {
     transform: scale(0.94, 0.86) translateY(8px);
     animation: none;
 }
@@ -2330,10 +2303,6 @@ body.won :is(#shelf, #bottom, #wishes, #board, #peek, #railMsg, #toolbar, #btnBi
     .lvlKey {
         height: 38px;
         font-size: 18px;
-    }
-    .dock .bigPaw svg {
-        width: 116px;
-        height: 109px;
     }
 }
 

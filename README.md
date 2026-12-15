@@ -53,8 +53,10 @@ screens: `menu.mp3`, `map.mp3`, `workshop.mp3`, `bedtime.mp3`, `space.mp3`, `got
 3. Tap a placed machine to rotate, flip, recolour or remove it, or drag it somewhere else.
    Dotted trails show where the cats will go. Undo and Reset are under the board.
 4. Press the **paw**. If something goes wrong, press it again: your machines stay where they are.
-5. Stuck? The bulb gives hints: first which machine helps, then where it goes, and only if you ask,
-   the full solution.
+5. Stuck? The bulb gives hints, and its number says how many this level has left. Try first: each
+   hint needs a new run that failed (at least one machine down, and the cats doing something they
+   had not done before). Hints go from what went wrong, to which machine could help, to where one
+   goes. Asking again without a new try only repeats the last hint. They never finish a level.
 
 Keyboard: Space = play / stop, R = rotate, F = flip, C = colour, Delete = remove, Ctrl+Z = undo.
 
@@ -131,16 +133,21 @@ A level is solved when every box got exactly what it asked for and no cat went i
 - `scripts/` (no DOM, shared by the game and the tools): `DATA_*` data (`DATA_Worlds.ts` worlds
   and themes, `DATA_WorldLevels.ts` the adventure), `SIM_Board.ts` layout parsing and placement
   rules, `SIM_Run.ts` the simulation, `GEN_*` generation and validation.
-- `web/game.ts` level flow, input, HUD, hints. `web/screens.ts` main menu, world map, level grids,
-  pause, settings, credits, a new world's arrival. `web/wishes.ts` where the thought bubbles go. `web/progress.ts` saves (and migration from the 2D prototype).
+- `web/game.ts` level flow, input, HUD, the hint button. `web/hints.ts` the hint rules:
+  how many a level has (1 or 2 machines: 1 or 2 hints, 3 to 5: 3, more: 4) and what each one says. It
+  looks for a way to finish the player's own build before using the reference solution. Used hints are
+  saved, and come back only when the level is solved. `web/screens.ts` main menu, world map, level grids,
+  pause, settings, credits, a new world's arrival. `web/wishes.ts` where the goal cats and their letter bars go. `web/progress.ts` saves (and migration from the 2D prototype).
 - `web/view3d/`: `scene.ts` the 3D board, `catRig.ts` the mochi cat (moods, poses, accessories),
   `fur.ts` the fluffy coat,
   `machines.ts` machines, `gear.ts` accessories, `dioramas.ts` menu and map islands,
   `closeUp.ts` the winning cats up close,
-  `thumbs.ts` 3D icons for the shelf, bubbles and tray, `uiArt.ts` the toolbox, shelf, level-grid
+  `thumbs.ts` 3D icons for the shelf, goal cats (fluffy ones extra furry) and tray, `uiArt.ts` the toolbox, shelf, level-grid
   frame and pause pillow drawn from the `*-ui` models, `assets.ts` model loading.
 - `web/render.ts` playback timing and the 2D overlay (trajectories, labels). `web/fx.ts`
-  particles. `web/audio.ts` synthesized sounds. `web/music.ts` optional music files.
+  particles. `web/audio.ts` the sounds (recordings cut by `tools/sounds/`, with
+  synth stand-ins), `web/meows.ts` real
+  meows by cat size and mood (CC0 recordings, sources listed there). `web/music.ts` optional music files.
 - `public/models/`: the mochi cat, one kit per world, one toolbox-and-shelf set per
   world (`<world>-ui.glb`) and `moments.glb` (pause, map and credits pieces), built by Astra in Blender (sources and
   briefs are kept locally, not in this repo). A world without its kit falls back to the Workshop kit and code shapes.

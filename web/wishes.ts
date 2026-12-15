@@ -1,6 +1,6 @@
 /**
- * Wishes: each delivery spot dreams of the cats it wants, in a thought bubble beside it. The
- * bubbles never take input (taps fall through to the board). Each finds the emptiest side of its
+ * Wishes: each delivery spot dreams of the cats it wants: they peek over a letter bar beside it. The
+ * bars ("bubbles" here) never take input (taps fall through to the board). Each finds the emptiest side of its
  * spot when the level opens, clear of obstacles and start spots, and stays there.
  */
 export interface Rect {
@@ -98,22 +98,4 @@ function orders(n: number): number[][] {
     };
     go([], [...Array(n).keys()]);
     return out;
-}
-
-/** A puffy cloud of w x h px as SVG. */
-export function cloudSvg(w: number, h: number): string {
-    const puffs: [number, number, number][] = [];
-    const r = h * 0.27;
-    const along = Math.max(3, Math.round(w / (r * 1.35)));
-    for (let i = 0; i < along; i++) {
-        const u = i / (along - 1);
-        const x = r + 3 + (w - 2 * r - 6) * u;
-        const bulge = Math.sin(u * Math.PI) * h * 0.06;
-        puffs.push([x, r + h * 0.11 - bulge, r * (i % 2 ? 1.08 : 0.96)]);
-        puffs.push([x, h - r - h * 0.11 + bulge, r * (i % 2 ? 0.96 : 1.08)]);
-    }
-    const sr = h * 0.25;
-    puffs.push([sr + 2, h / 2, sr], [w - sr - 2, h / 2, sr]);
-    const body = (g: number) => puffs.map(([x, y, q]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(q + g).toFixed(1)}"/>`).join('') + `<rect x="${r}" y="${h * 0.2}" width="${w - 2 * r}" height="${h * 0.6}"/>`;
-    return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" aria-hidden="true"><g class="rim">${body(1.8)}</g><g class="puff">${body(0)}</g></svg>`;
 }

@@ -352,7 +352,10 @@ export class Screens {
                 }
                 this.host.sfx.tap();
                 // a first tap sends the courier there, a second one goes in
-                if (i === this.mapPick) return this.showWorld(w);
+                if (i === this.mapPick) {
+                    this.host.sfx.swish();
+                    return this.showWorld(w);
+                }
                 this.mapPick = i;
                 st?.choose(i);
                 this.buildMap();
