@@ -30,6 +30,7 @@ import { boardKey, diagnose, Hint, hintCount, HintScene, matches, nextHint, runK
 import { ICONS } from './icons';
 import { BOX_TAG_COLORS, drawMachine, PAINT_SWATCH, PAD_COLORS } from './machineArt';
 import { BoardView, Mode, Preview } from './render';
+import { probeRoute } from './route';
 
 /** Seconds per tick at 1x speed (one tile of walking). */
 const TICK_SECONDS = 0.5;
@@ -62,7 +63,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 export class Game {
     private sfx = new Sfx();
     private view: BoardView;
-    /** Current level number (1-170, counted across the worlds). */
+    /** Current level number (1-180, counted across the worlds). */
     private levelNo = 1;
     readonly prog = new Progress();
     private world: WorldDef = WORLDS[0];
@@ -870,7 +871,7 @@ export class Game {
         if (this.armed && this.remaining(this.armed) <= 0) this.armed = null;
         this.changed();
         // First Paint Booth of the game: a tiny nudge to open the palette (no colour suggested).
-        if (p.type === 'paint' && !p.color && !this.paintTipShown && !this.level.hint?.includes('Pick a colour')) {
+        if (p.type === 'paint' && !p.color && !this.paintTipShown && !this.level.hint?.toLowerCase().includes('pick a colour')) {
             this.paintTipShown = true;
             this.say('Pick a colour for your kitty!');
         }
@@ -1425,7 +1426,7 @@ export class Game {
     /**
      * Trajectory preview for the directional machine being dragged or edited: a virtual cat
      * runs through the real simulation from that machine (SIM_Run probe), so the preview is
-     * exactly what will happen from there. The view only draws the first few tiles of it.
+     * exactly what will happen from there. The view only draws the start of it (route.ts).
      */
     private trajectory(): { x: number; y: number; sims: SimResult[] } | null {
         let src: Placement | null = null;
@@ -1442,11 +1443,8 @@ export class Game {
         if (!src || !COMPONENTS[src.type].rotations) return null;
         const key = JSON.stringify([src, others]);
         if (this.traj?.key !== key) {
-            const attrs = this.board.doors[0].cats[0];
-            const all = [...others, src];
-            // Copycat: probe from the side so both exits show.
-            const dirs: Dir[] = src.type === 'copycat' ? [((src.dir % 2) + 1) as Dir] : [src.dir];
-            this.traj = { key, sims: dirs.map((dir) => simulate(this.board, all, { probe: { x: src!.x, y: src!.y, dir, attrs } })) };
+            const sim = probeRoute(this.board, others, src);
+            this.traj = { key, sims: sim ? [sim] : [] };
         }
         return { x: src.x, y: src.y, sims: this.traj.sims };
     }

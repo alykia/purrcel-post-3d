@@ -47,7 +47,7 @@ export interface WorldDef {
     palette: CatColor[];
     /** Machines this world's levels may use. */
     pool: ComponentType[];
-    /** Machines this world introduces (shown with a NEW badge on the map). */
+    /** Machines this world teaches, in order (see DATA_Lessons.ts). */
     introduces: ComponentType[];
     /** Universal machines shown under a themed name here. */
     names: Partial<Record<ComponentType, string>>;
@@ -68,8 +68,8 @@ export const WORLDS: WorldDef[] = [
         name: 'The Cat Workshop',
         tagline: 'Where every cat parcel begins.',
         palette: ['white', 'orange', 'black', 'grey'],
-        pool: ['redirector', 'launcher', 'paint', 'chonk', 'smol', 'copycat'],
-        introduces: ['redirector', 'launcher', 'paint', 'chonk', 'copycat', 'smol'],
+        pool: ['redirector', 'paint', 'launcher'],
+        introduces: ['redirector', 'paint', 'launcher'],
         names: {},
         dest: 'box',
         destName: 'box',
@@ -101,8 +101,8 @@ export const WORLDS: WorldDef[] = [
         name: 'Past Your Bedtime',
         tagline: 'Sleepy cats, dreamy portals.',
         palette: ['white', 'grey', 'orange', 'black'],
-        pool: ['redirector', 'launcher', 'paint', 'chonk', 'smol', 'copycat', 'teleporter', 'fluff'],
-        introduces: ['teleporter', 'fluff'],
+        pool: ['redirector', 'launcher', 'paint', 'fluff', 'chonk', 'teleporter'],
+        introduces: ['fluff', 'chonk', 'teleporter'],
         names: { teleporter: 'Dream Portal' },
         dest: 'bed',
         destName: 'bed',
@@ -134,8 +134,8 @@ export const WORLDS: WorldDef[] = [
         name: 'Space Cadets',
         tagline: 'Houston, we have a cat.',
         palette: ['green', 'purple', 'pink', 'blue'],
-        pool: ['redirector', 'paint', 'chonk', 'smol', 'copycat', 'teleporter', 'fan', 'antenna'],
-        introduces: ['antenna', 'fan'],
+        pool: ['redirector', 'paint', 'chonk', 'teleporter', 'antenna', 'fan', 'copycat'],
+        introduces: ['antenna', 'fan', 'copycat'],
         names: { fan: 'Anti-Gravity Beam', teleporter: 'Star Gate' },
         dest: 'ufo',
         destName: 'UFO',
@@ -167,8 +167,8 @@ export const WORLDS: WorldDef[] = [
         name: 'Castle Vampurr',
         tagline: 'Cosy, spooky, a little dramatic.',
         palette: ['black', 'grey', 'red', 'white'],
-        pool: ['redirector', 'launcher', 'paint', 'chonk', 'smol', 'copycat', 'wings', 'cloak', 'converter'],
-        introduces: ['wings', 'cloak', 'converter'],
+        pool: ['redirector', 'launcher', 'paint', 'chonk', 'copycat', 'converter', 'wings', 'cloak'],
+        introduces: ['converter', 'wings', 'cloak'],
         names: {},
         dest: 'coffin',
         destName: 'coffin',
@@ -201,7 +201,7 @@ export const WORLDS: WorldDef[] = [
         tagline: 'Your kitty needs a reboot.',
         palette: ['grey', 'blue', 'orange', 'white'],
         pool: ['redirector', 'paint', 'chonk', 'smol', 'copycat', 'robot', 'magnet', 'teleporter'],
-        introduces: ['robot', 'magnet'],
+        introduces: ['robot', 'magnet', 'smol'],
         names: { teleporter: 'Warp Pad' },
         dest: 'charger',
         destName: 'charging station',
@@ -234,7 +234,7 @@ export const WORLDS: WorldDef[] = [
         tagline: 'Arise, Sir Meow.',
         palette: ['orange', 'white', 'grey', 'black'],
         pool: ['redirector', 'launcher', 'paint', 'chonk', 'smol', 'copycat', 'armour', 'crown', 'fan', 'teleporter'],
-        introduces: ['armour', 'crown', 'launcher'],
+        introduces: ['armour', 'crown'],
         names: { launcher: 'Catapult', fan: 'Royal Bellows', teleporter: 'Magic Mirror' },
         dest: 'cushion',
         destName: 'royal cushion',

@@ -5,16 +5,16 @@ the floor, press the **paw** and watch squishy mochi cats go through your contra
 must reach the right delivery spot with the right **colour**, **size**, **floof**, **form** and
 **gear** (antennas, wings, cloaks, armour, crowns).
 
-Six themed worlds, 170 levels in all:
+Six themed worlds, 180 levels in all:
 
 | World | Levels | New in this world | Delivery spot |
 |---|---|---|---|
-| 1 The Cat Workshop | 1-10 (10) | Slide, Paw Launcher, Paint, Chonk, Smol, Copycat | boxes |
-| 2 Past Your Bedtime | 11-25 (15) | Dream Portal, Fluffifier | beds |
-| 3 Space | 26-50 (25) | Antenna Machine, Anti-Gravity Beam, space colours | UFOs |
-| 4 Gothic | 51-80 (30) | Bat Wings, Cloak, Supernatural Converter | coffins |
-| 5 Robot Factory | 81-120 (40) | Robot Converter, Magnetic Launcher | charging stations |
-| 6 Medieval Kingdom | 121-170 (50) | Armour Forge, Crown Machine, Catapult | royal cushions |
+| 1 The Cat Workshop | 1-15 (15) | Slide, Paint Booth, Paw Launcher | boxes |
+| 2 Past Your Bedtime | 16-35 (20) | Fluffifier, Chonk Machine, Dream Portal | beds |
+| 3 Space | 36-60 (25) | Antenna Machine, Anti-Gravity Beam, Copycat, space colours | UFOs |
+| 4 Gothic | 61-90 (30) | Supernatural Converter, Bat Wings, Cloak | coffins |
+| 5 Robot Factory | 91-130 (40) | Robot Converter, Magnetic Launcher, Smol Machine | charging stations |
+| 6 Medieval Kingdom | 131-180 (50) | Armour Forge, Crown Machine | royal cushions |
 
 Finishing every level of a world opens the next one. Vite + TypeScript + three.js: the board is drawn
 in 3D with a fixed camera, but the rules are a deterministic 2D grid simulation, so the same machines
@@ -83,13 +83,17 @@ A level is solved when every box got exactly what it asked for and no cat went i
 
 ## Levels and generation
 
-- `scripts/DATA_WorldLevels.ts`: the adventure. World sizes (`WORLD_SIZE`) and the hand-made levels
-  that teach each world's machines. `scripts/DATA_WorldGen.ts`: the other 147 levels, made by
-  `tools/build-worlds.ts` and frozen, so they never change.
+- `scripts/DATA_Lessons.ts`: how the adventure teaches, level by level. Every machine comes alone,
+  then two of it, then mixed with known ones for two levels, before the next machine appears. Each
+  entry lists exactly the machines in that level, with its name and hint. `scripts/GEN_Teaching.ts`
+  checks the finished levels against those rules.
+- `scripts/DATA_WorldLevels.ts`: the adventure. World sizes (`WORLD_SIZE`) and the hand-made lessons.
+  `scripts/DATA_WorldGen.ts`: the other lessons and levels, made by `tools/build-worlds.ts` and
+  frozen, so they never change. They only use machines that have been taught.
 - Every world starts gentler than the last one ended and climbs to a finale; every fifth level is a
   breather or a many-cats spectacle, every tenth a mini-boss.
 - `scripts/DATA_Campaign.ts`, `scripts/DATA_CampaignGen.ts`: the 2D prototype's 50 levels, kept as a
-  regression set for `npm.cmd test`. World 1 reuses its teaching levels.
+  regression set for `npm.cmd test`. The adventure reuses a few of its first levels.
 - `scripts/DATA_Levels.ts`: the level format (layout text, start spots and their cats, box orders,
   tray, fixed machines, hint, difficulty, hidden reference solution). A start spot is an edge door
   (`door(side, at, cats)`) or a cushion inside the board (`pad(x, y, dir, cats)`); all cats set
@@ -116,10 +120,13 @@ A level is solved when every box got exactly what it asked for and no cat went i
 
 ## Tools
 
-- `npx tsx tools/worlds.ts`: validates the 170 adventure levels with the real simulation.
+- `npm.cmd test`: all three level checks: the original 2D campaign (a regression set), then the two below.
+- `npx tsx tools/worlds.ts`: validates the 180 adventure levels with the real simulation, and the
+  teaching order.
+- `npx tsx tools/route-check.ts`: every launcher, magnet and beam, on every tile, in every direction: the
+  dotted preview must end exactly where the cat lands.
 - `npx tsx tools/build-worlds.ts`: regenerates `DATA_WorldGen.ts` (about 3 minutes, fixed seeds; names come
   from `tools/world-names.ts`). Only on purpose: after a plan or generator change it replaces those levels.
-- `npm.cmd test`: validates the original 2D campaign (kept as a regression set).
 - `npx tsx tools/levels.ts --solve [--level N]`: brute-forces levels and counts their solutions.
 - `npx tsx tools/gen.ts --n 300 [--tier medium] [--template teleport] [--seed 1] [--show]`: generator
   bench (success rate, rejects, timing, determinism, variety).
@@ -146,7 +153,7 @@ A level is solved when every box got exactly what it asked for and no cat went i
   `closeUp.ts` the winning cats up close,
   `thumbs.ts` 3D icons for the shelf, goal cats (fluffy ones extra furry) and tray, `uiArt.ts` the toolbox, shelf, level-grid
   frame and pause pillow drawn from the `*-ui` models, `assets.ts` model loading.
-- `web/render.ts` playback timing and the 2D overlay (trajectories, labels). `web/fx.ts`
+- `web/render.ts` playback timing and the 2D overlay (route dots, labels). `web/route.ts` where those dots go. `web/fx.ts`
   particles. `web/audio.ts` the sounds (recordings cut by `tools/sounds/`, with
   synth stand-ins), `web/meows.ts` real
   meows by cat size and mood (CC0 recordings, sources listed there). `web/music.ts` optional music files.
