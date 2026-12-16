@@ -308,7 +308,8 @@ export class Game {
         const world = worldFor(n);
         this.world = world;
         applyTheme(world);
-        this.music.play(world.id);
+        // the same song all through a world; the level loaded behind the title screen has no say
+        if (this.screens.screen === 'game') this.music.play(world.id);
         if (this.view.three) {
             loadUi(world);
             void loadModel(`${world.id}-kit`);

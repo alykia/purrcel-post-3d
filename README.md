@@ -32,8 +32,12 @@ To publish a new version there: `npm.cmd run deploy` (builds and pushes to the `
 ## Music
 
 Drop looping tracks into `public/music/` and they play automatically, crossfading between
-screens: `menu.mp3`, `map.mp3`, `workshop.mp3`, `bedtime.mp3`, `space.mp3`, `gothic.mp3`,
-`robots.mp3`, `medieval.mp3`. Missing files are simply silent. Volume is in Settings.
+screens: `menu.mp3`, `map.mp3`, `workshop.mp3`, `garden.mp3`, `bedtime.mp3`, `space.mp3`,
+`gothic.mp3`, `robots.mp3`, `medieval.mp3`. Missing files are simply silent. Volume is in Settings.
+
+All in so far, made with Suno: one song per world, which carries on through its level list and its
+levels, and `menu.mp3` for the title screen and, for now, the world map too. To give the map its
+own, add `map.mp3` and remove `map` from `SHARED` in `web/music.ts`.
 
 ## Run it
 
