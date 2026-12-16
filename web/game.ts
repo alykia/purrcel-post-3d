@@ -610,7 +610,7 @@ export class Game {
             b.title = def.blurb;
             b.setAttribute('aria-label', `${label}: ${def.blurb}`);
             const icon = document.createElement('canvas');
-            this.paintMachineIcon(icon, this.pieceFor(item), this.short() ? 40 : 50);
+            this.paintMachineIcon(icon, { ...this.pieceFor(item), dir: ICON_DIR }, this.short() ? 40 : 50);
             b.appendChild(icon);
             const name = document.createElement('span');
             name.className = 'name';
@@ -1938,6 +1938,12 @@ export class Game {
         });
     }
 }
+
+/**
+ * Tray icons always face right, whichever way the level's piece starts, so a machine has one
+ * picture to learn. (Facing down, a Slide pointed at the paw button and read as "press here".)
+ */
+const ICON_DIR: Dir = 0;
 
 const SPELL_HEX: Record<CatForm, string> = { vampire: '#c8324a', ghost: '#b9a8f0', skeleton: '#f3ead8', robot: '#6fb8e8' };
 const SPELL_FACE: Record<CatForm, string> = { vampire: '🦇', ghost: '👻', skeleton: '💀', robot: '🤖' };
