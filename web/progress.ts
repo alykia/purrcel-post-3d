@@ -27,8 +27,9 @@ const OLD_TO_NEW: Record<number, number> = { 1: 1, 6: 3, 2: 7, 3: levelIn('garde
  * stay open.
  * 6: some lessons changed places inside their world (SWAPS), so that a world never goes back to
  * levels without its newest machine. A finished puzzle stays finished, wherever it is now.
+ * 7: World 1's levels 4 and 5 changed places (SWAPS_7), the same way.
  */
-const VERSION = 6;
+const VERSION = 7;
 /** Version 6: the levels of a world that moved, old place -> new place. */
 const SWAPS: Partial<Record<WorldId, Record<number, number>>> = {
     workshop: { 13: 14, 14: 13 },
@@ -37,6 +38,8 @@ const SWAPS: Partial<Record<WorldId, Record<number, number>>> = {
     space: { 3: 4, 4: 5, 5: 6, 6: 7, 7: 8, 8: 9, 9: 3 },
     medieval: { 9: 10, 10: 9 },
 };
+/** Version 7, on top of the places version 6 gave. */
+const SWAPS_7: Record<number, number> = { 4: 5, 5: 4 };
 /** The worlds, in order, and their sizes when a save of an older version was made. */
 function oldWorlds(v: number): [WorldId, number][] {
     if (v >= 5) return WORLDS.map((w) => [w.id, WORLD_SIZE[w.id]]);
@@ -45,6 +48,10 @@ function oldWorlds(v: number): [WorldId, number][] {
 }
 /** The number a level of an older version has now. */
 function movedLevel(n: number, v: number): number {
+    const at = v < 6 ? movedTo6(n, v) : n;
+    return SWAPS_7[at] ?? at; // World 1 starts at level 1
+}
+function movedTo6(n: number, v: number): number {
     let start = 1;
     for (const [id, size] of oldWorlds(v)) {
         if (n < start + size) return levelIn(id, SWAPS[id]?.[n - start + 1] ?? n - start + 1);
@@ -74,8 +81,9 @@ export class Progress {
     private hints: Record<number, HintRecord> = {};
     /** Has petted a cat on the win screen: no need to say it can be done. */
     petted = false;
-    /** Has had the guided first level (or skipped it), and knows about the bulb. */
+    /** Has had the guided first level, and the Copycat's (or skipped them), and knows about the bulb. */
     toured = false;
+    copycatShown = false;
     bulbKnown = false;
     unlockAll = new URLSearchParams(location.search).has('all');
 
@@ -87,7 +95,7 @@ export class Progress {
         try {
             const raw = localStorage.getItem(KEY);
             if (raw) {
-                const d = JSON.parse(raw) as { v?: number; done?: number[]; settings?: Partial<Settings>; revealed?: WorldId[]; last?: number; kept?: WorldId[]; hints?: Record<number, HintRecord>; petted?: boolean; toured?: boolean; bulbKnown?: boolean };
+                const d = JSON.parse(raw) as { v?: number; done?: number[]; settings?: Partial<Settings>; revealed?: WorldId[]; last?: number; kept?: WorldId[]; hints?: Record<number, HintRecord>; petted?: boolean; toured?: boolean; copycatShown?: boolean; bulbKnown?: boolean };
                 const v = d.v ?? 0;
                 const old = v < VERSION;
                 const moved = (n: number) => (old ? movedLevel(n, v) : n);
@@ -103,8 +111,10 @@ export class Progress {
                 if (v < 5 && this.last === levelIn('bedtime', 1) && !this.done.has(this.last)) this.last = levelIn('garden', 1);
                 this.petted = !!d.petted;
                 this.toured = d.toured ?? this.done.size > 0;
+                this.copycatShown = d.copycatShown ?? this.done.has(levelIn('workshop', 3));
                 this.bulbKnown = d.bulbKnown ?? this.done.size > 3;
-                this.hints = old ? {} : d.hints ?? {};
+                // hints used stay with their puzzle (before version 6 the puzzles themselves were others)
+                this.hints = v < 6 ? {} : Object.fromEntries(Object.entries(d.hints ?? {}).map(([n, r]) => [moved(Number(n)), r]));
                 return;
             }
             // first run of the 3D version: bring over matching levels from the 2D prototype
@@ -132,7 +142,7 @@ export class Progress {
 
     save(): void {
         try {
-            localStorage.setItem(KEY, JSON.stringify({ v: VERSION, done: [...this.done], settings: this.settings, revealed: [...this.revealed], last: this.last, kept: [...this.kept], hints: this.hints, petted: this.petted, toured: this.toured, bulbKnown: this.bulbKnown }));
+            localStorage.setItem(KEY, JSON.stringify({ v: VERSION, done: [...this.done], settings: this.settings, revealed: [...this.revealed], last: this.last, kept: [...this.kept], hints: this.hints, petted: this.petted, toured: this.toured, copycatShown: this.copycatShown, bulbKnown: this.bulbKnown }));
         } catch {
             /* ignore */
         }
@@ -145,6 +155,7 @@ export class Progress {
         this.kept.clear();
         this.hints = {};
         this.toured = false;
+        this.copycatShown = false;
         this.bulbKnown = false;
         this.save();
     }

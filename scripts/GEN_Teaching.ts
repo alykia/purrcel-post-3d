@@ -8,8 +8,8 @@
  *   1. a level never brings more than one machine the player has not met,
  *   2. a level with a new machine has nothing else in it, or just one machine already known,
  *   3. the level right after it gives two of the new machine (and at most the Slide with it),
- *      and really needs both,
- *   4. the next two levels after that mix it with machines already known, in different layouts
+ *      and really needs both; or it comes one level later, after the machine with one Slide,
+ *   4. the two levels around or after that mix it with machines already known, in different layouts
  *      (the world's first machine waits for the second: there is nothing to mix it with yet),
  *   5. a machine a world renames (Catapult, Star Gate...) comes back in an equally small level,
  *   6. until a level brings a machine that changes a cat's size, every cat is a medium one,
@@ -60,11 +60,17 @@ export function checkTeaching(levels: LevelDef[]): TeachingReport {
             firsts.push({ type: t, level: lv.id });
             if (!world.introduces.includes(t)) err(lv.id, `${t} is new here but not in ${world.id}'s list of new machines`);
             if (use.get(t) !== 1 || total > 2) err(lv.id, `${t} is new, so it should come alone or with one known machine`);
-            const next = levels[i + 1];
-            const u = next && machinesIn(next);
-            if (!u || next.world !== lv.world || u.get(t) !== 2 || [...u.keys()].some((k) => k !== t && k !== 'redirector')) err(lv.id, `the level after it should give two of ${t}`);
+            const pair = (next?: LevelDef) => {
+                const u = next && machinesIn(next);
+                return !!u && next.world === lv.world && u.get(t) === 2 && [...u.keys()].every((k) => k === t || k === 'redirector');
+            };
+            const after = levels.slice(i + 1, i + 4);
+            const eased = after[0] ? machinesIn(after[0]) : new Map<ComponentType, number>();
+            const waits = eased.size === 2 && eased.get(t) === 1 && eased.get('redirector') === 1;
+            const two = pair(after[0]) ? 0 : waits && pair(after[1]) ? 1 : -1;
+            if (two < 0) err(lv.id, `the level after it should give two of ${t} (or one with a Slide, then two)`);
             if (world.introduces[0] !== t) {
-                const mixes = levels.slice(i + 2, i + 4);
+                const mixes = after.filter((_, k) => k !== Math.max(two, 0));
                 for (const m of mixes) {
                     const mu = machinesIn(m);
                     if (!mu.has(t) || mu.size < 2) err(lv.id, `level ${m.id} should mix ${t} with known machines`);

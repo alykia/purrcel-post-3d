@@ -107,9 +107,10 @@ function orders(n: number): number[][] {
 
 /**
  * The bubble's two drawings: `back` (cream backing, behind the cats) and `front` (letter plate, over
- * them). `tx` is where the tail ends, `tail` how far it reaches past the bubble, in bubble px.
+ * them; with nothing to write, `plain`, only the bubble's bottom edge, for the paws to hold). `bar`
+ * is how high the plate is, `tip` how wide the tail starts (about). `tx` is where the tail ends, `tail` how far it reaches past the bubble, in bubble px.
  */
-export function bubbleArt(w: number, h: number, bar: number, tx: number, tail: number, below: boolean): { back: string; front: string } {
+export function bubbleArt(w: number, h: number, bar: number, tip: number, tx: number, tail: number, below: boolean, plain: boolean): { back: string; front: string } {
     const n = (v: number) => v.toFixed(1);
     const pad = 2.5; // the backing is a little narrower than the plate
     const plateY = h - bar;
@@ -117,15 +118,25 @@ export function bubbleArt(w: number, h: number, bar: number, tx: number, tail: n
     const plate = `M${n(r)} ${n(plateY)}H${n(w - r)}a${n(r)} ${n(r)} 0 0 1 ${n(r)} ${n(r)}V${n(h - r)}a${n(r)} ${n(r)} 0 0 1 ${n(-r)} ${n(r)}H${n(r)}a${n(r)} ${n(r)} 0 0 1 ${n(-r)} ${n(-r)}V${n(plateY + r)}a${n(r)} ${n(r)} 0 0 1 ${n(r)} ${n(-r)}z`;
     const R = Math.min(w / 2 - pad, plateY * 0.82);
     const dome = `M${pad} ${n(plateY + bar / 2)}V${n(R)}a${n(R)} ${n(R)} 0 0 1 ${n(R)} ${n(-R)}H${n(w - pad - R)}a${n(R)} ${n(R)} 0 0 1 ${n(R)} ${n(R)}V${n(plateY + bar / 2)}z`;
-    const half = Math.min(bar * 0.42, w * 0.2);
-    const edge = below ? pad + R * 0.5 : r * 0.7;
+    const half = Math.min(tip * 0.42, w * 0.2);
+    const edge = below ? pad + R * 0.5 : tip * 0.32;
     const base = Math.max(edge + half, Math.min(w - edge - half, tx));
     const from = below ? Math.min(R * 0.3, plateY * 0.3) : h - 2;
-    const tip = below ? -tail : h + tail;
-    const point = `M${n(base - half)} ${n(from)}L${n(tx)} ${n(tip)}L${n(base + half)} ${n(from)}z`;
+    const end = below ? -tail : h + tail;
+    const point = `M${n(base - half)} ${n(from)}L${n(tx)} ${n(end)}L${n(base + half)} ${n(from)}z`;
     const svg = (cls: string, body: string) => `<svg class="${cls}" width="${n(w)}" height="${n(h)}" aria-hidden="true">${body}</svg>`;
     const shape = (cls: string, ...ds: string[]) => ds.map((d) => `<path class="rim" d="${d}"/>`).join('') + ds.map((d) => `<path class="${cls}" d="${d}"/>`).join('');
     const edgeOf = (...ds: string[]) => `<g class="edge" transform="translate(0 3)">${ds.map((d) => `<path d="${d}"/>`).join('')}</g>`;
+    if (plain) {
+        const floor = h - bar / 2;
+        const c = Math.min(10, w / 4); // the bottom corners
+        const cup = `V${n(floor - c)}a${n(c)} ${n(c)} 0 0 0 ${n(c)} ${n(c)}H${n(w - pad - c)}a${n(c)} ${n(c)} 0 0 0 ${n(c)} ${n(-c)}`;
+        const body = `M${pad} ${n(R)}a${n(R)} ${n(R)} 0 0 1 ${n(R)} ${n(-R)}H${n(w - pad - R)}a${n(R)} ${n(R)} 0 0 1 ${n(R)} ${n(R)}V${n(floor - c)}a${n(c)} ${n(c)} 0 0 1 ${n(-c)} ${n(c)}H${n(pad + c)}a${n(c)} ${n(c)} 0 0 1 ${n(-c)} ${n(-c)}z`;
+        const lip = svg('wishPlate lip', `<path class="rim" d="M${pad} ${n(floor - c)}${cup}"/>`);
+        return below
+            ? { back: svg('wishBack', edgeOf(body) + shape('cream', body, point)), front: lip }
+            : { back: svg('wishBack', edgeOf(body, point) + shape('tip', point) + shape('cream', body)), front: lip };
+    }
     return below
         ? { back: svg('wishBack', shape('cream', dome, point)), front: svg('wishPlate', edgeOf(plate) + shape('plum', plate)) }
         : { back: svg('wishBack', shape('cream', dome)), front: svg('wishPlate', edgeOf(plate, point) + shape('plum', plate, point)) };

@@ -6,6 +6,7 @@
  *   piece A once -> two of A -> piece B once -> two of B -> A and B together, twice
  *   -> piece C once -> two of C -> everything together, twice -> ...
  *
+ * ("two of B" may wait one level, when B with one Slide is the easier next step: the Copycat does)
  * so there is never more than one new thing on screen, and a new piece always comes alone (or
  * with the Slide, the first piece everybody knows).
  *
@@ -43,8 +44,8 @@ export const LESSONS: Lesson[] = [
     { id: at('workshop', 1), use: [S], name: 'Special Delivery', hint: 'Drag the Slide in front of kitty, then tap it to turn it to the box!' },
     { id: at('workshop', 2), use: [S, S], name: 'Round the Corner', hint: 'Two Slides this time. Tap one to turn it.', target: 2.6 },
     { id: at('workshop', 3), use: ['copycat'], name: 'Double Trouble', hint: 'New machine! The Copycat: one cat in, two cats out.' },
-    { id: at('workshop', 4), use: ['copycat', 'copycat'], name: 'Triple Trouble', hint: 'Three boxes, one cat. Copy a copy!', target: 6 },
-    { id: at('workshop', 5), use: [S, 'copycat'], name: 'Copy That', hint: 'Make two cats, then show one of them the way.', target: 3.6 },
+    { id: at('workshop', 4), use: [S, 'copycat'], name: 'Copy That', hint: 'Make two cats, then show one of them the way.', target: 3.6 },
+    { id: at('workshop', 5), use: ['copycat', 'copycat'], name: 'Triple Trouble', hint: 'Three boxes, one cat. Copy a copy!', target: 6 },
     { id: at('workshop', 6), use: [S, S, 'copycat'], name: 'Scenic Route', hint: 'One cat takes the short way. The other one does not.', target: 5 },
     { id: at('workshop', 7), use: ['launcher'], name: 'Handle With Paws', hint: 'Too wet to walk? The Paw Launcher throws cats 3 tiles!' },
     { id: at('workshop', 8), use: ['launcher', 'launcher'], name: 'Hop, Hop', hint: 'One throw is not enough. Use two!', target: 3 },

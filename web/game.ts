@@ -6,7 +6,7 @@ import { CatAttrs, CatColor, COLOR_LABEL, describeCat, SIZES } from '../scripts/
 import { COMPONENTS, ComponentType, isConfigurable, Placement, TIMING } from '../scripts/DATA_Components';
 import { LevelDef, TrayItem } from '../scripts/DATA_Levels';
 import { CAMPAIGN_SIZE, SIZES_FROM, WORLD_LEVELS, WORLD_START } from '../scripts/DATA_WorldLevels';
-import { machineName, WorldDef, WORLDS } from '../scripts/DATA_Worlds';
+import { levelIn, machineName, WorldDef, WORLDS } from '../scripts/DATA_Worlds';
 import { View3D } from './view3d/scene';
 import { loadModel, onModelLoaded } from './view3d/assets';
 import { MenuStage } from './view3d/dioramas';
@@ -19,7 +19,7 @@ import { Area, Tour, TourSpot } from './tour';
 import { applyTheme, Screens } from './screens';
 import { Music } from './music';
 import { CLASSIC_COLORS, FORM_LABEL, SPOOKY_FORMS, CatForm } from '../scripts/DATA_Cats';
-import { BULB_LINE, FAIL_MESSAGES, HINT_CHAT, HINT_LINES, SUCCESS_MESSAGES, SUCCESS_SUBTITLES } from '../scripts/DATA_Messages';
+import { BULB_LINE, COPYCAT_TOUR, FAIL_MESSAGES, HINT_CHAT, HINT_LINES, SLIDE_TOUR, SUCCESS_MESSAGES, SUCCESS_SUBTITLES, TourLines } from '../scripts/DATA_Messages';
 import { Board } from '../scripts/SIM_Board';
 import { Mood, SimEvent, SimResult, simulate } from '../scripts/SIM_Run';
 import { Dir, hash, opposite, rotCW, DX, DY } from '../scripts/SIM_Types';
@@ -72,7 +72,7 @@ export class Game {
     readonly music = new Music();
     private screens!: Screens;
     private petting: Petting;
-    /** The guided first level, while it lasts. */
+    /** The helper cat showing how a level works, while it does. */
     private tour: Tour | null = null;
     /** The bulb has repeated the level's opening line since the board last changed. */
     private openingSaid = false;
@@ -119,7 +119,7 @@ export class Game {
     private toolbar = $<HTMLElement>('toolbar');
     private bin = $<HTMLButtonElement>('btnBin');
     /** The thought bubbles: one per delivery spot (its size, and where it floats now). */
-    private wishes: { box: string; el: HTMLElement; bar: number; w: number; h: number; at?: Rect; art?: string }[] = [];
+    private wishes: { box: string; el: HTMLElement; bar: number; tip: number; plain: boolean; w: number; h: number; at?: Rect; art?: string }[] = [];
     private wishS = 0;
     /** Spots whose bubble hangs under them. */
     private bubbleBelow = new Set<string>();
@@ -166,8 +166,10 @@ export class Game {
             restartLevel: () => this.loadLevel(this.levelNo),
             currentLevel: () => this.levelNo,
             howToPlay: () => {
-                this.memory.delete(1);
-                this.playLevel(1, true);
+                // the whole lesson again: the Slide now, the Copycat when its level comes
+                for (const n of [1, levelIn('workshop', 3)]) this.memory.delete(n);
+                this.prog.toured = this.prog.copycatShown = false;
+                this.playLevel(1);
             },
         });
         this.petting = new Petting({
@@ -244,19 +246,19 @@ export class Game {
     // ------------------------------------------------------------------ levels
 
     /** Open level n on the game screen. */
-    private playLevel(n: number, guided = !this.prog.toured): void {
+    private playLevel(n: number): void {
         if (!this.prog.levelUnlocked(n)) n = this.prog.continueLevel();
         this.prog.last = n;
         this.prog.save();
         this.screens.showGame();
         this.loadLevel(n);
-        if (n === 1 && guided) this.startTour();
+        const guide = this.guideOf(n);
+        if (guide && !this.prog[guide.seen]) this.startTour(guide);
     }
 
     /** Back to the menus (placements on this level are kept in memory). */
     private leaveLevel(): void {
-        this.tour?.remove();
-        this.tour = null;
+        this.endTour();
         if (this.mode !== 'edit') this.backToEdit();
         this.hideModals();
         this.hideTip();
@@ -292,10 +294,8 @@ export class Game {
 
     private loadLevel(n: number, def?: LevelDef): void {
         // (Restart keeps it: it works out what to say from the board)
-        if (n !== 1) {
-            this.tour?.remove();
-            this.tour = null;
-        }
+        if (n !== this.levelNo) this.endTour();
+        document.body.classList.toggle('firstLevel', n === 1);
         this.openingSaid = false;
         this.levelNo = n;
         this.level = def ?? WORLD_LEVELS[n - 1];
@@ -494,7 +494,7 @@ export class Game {
         return fig;
     }
 
-    /** What each delivery spot wants: its cats popping out over a plate with their size letters. Returns what `placeWishBubbles` does. */
+    /** What each delivery spot wants: its cats popping out over a plate with their size letters (no plate when there is nothing to write). Returns what `placeWishBubbles` does. */
     private buildWishes(): number {
         const layer = $('wishes');
         layer.innerHTML = '';
@@ -509,9 +509,10 @@ export class Game {
             const all = b.wants.flatMap((w) => Array.from({ length: w.count }, () => w));
             const body = Math.max(26, Math.min(38, this.view.S * 0.56)) * (all.length > 3 ? 0.7 : all.length > 2 ? 0.84 : all.length > 1 ? 0.92 : 1);
             const sizes = this.showsSizes();
-            // nothing to write on the plate: just a slim ledge for the paws
-            const blank = !sizes && b.wants.every((w) => !w.fluffy);
-            const bar = Math.round(Math.max(17, body * 0.56) * (blank ? 0.6 : 1));
+            // no sizes yet and nobody fluffy: no plate, the paws hold the bubble's edge
+            const plain = !sizes && b.wants.every((w) => !w.fluffy);
+            const tip = Math.round(Math.max(17, body * 0.56));
+            const bar = plain ? 5 : tip;
             el.style.setProperty('--bar', `${bar}px`);
             const row = document.createElement('div');
             row.className = 'wishCats';
@@ -536,11 +537,11 @@ export class Game {
             el.setAttribute('role', 'img');
             el.setAttribute('aria-label', `${this.world.destName} ${b.id} wants ${b.wants.map((w) => `${w.count} ${describeCat(w, sizes)}`).join(', ')}`);
             layer.appendChild(el);
-            const w = Math.max(Math.round(bar * 1.8), Math.round(row.offsetWidth + 8));
+            const w = Math.max(Math.round(tip * 1.8), Math.round(row.offsetWidth + 8));
             const h = Math.round(row.offsetHeight);
             el.style.width = `${w}px`;
             el.style.height = `${h}px`;
-            this.wishes.push({ box: b.id, el, bar, w, h });
+            this.wishes.push({ box: b.id, el, bar, tip, plain, w, h });
         }
         return this.placeWishBubbles();
     }
@@ -613,7 +614,7 @@ export class Game {
         if (!this.wishes.length) return 0;
         const spots = this.wishes.map((w) => {
             const b = this.board.boxes.find((q) => q.id === w.box)!;
-            return { spot: this.tileRect(b.x, b.y), w: w.w, h: w.h, reach: Math.max(0, w.w / 2 - w.bar * 0.7) };
+            return { spot: this.tileRect(b.x, b.y), w: w.w, h: w.h, reach: Math.max(0, w.w / 2 - w.tip * 0.7) };
         });
         // (its top edge stays clear of the shelf's IN sign)
         const area = { x: 3, y: 3, w: this.wrap.clientWidth - 6, h: this.wrap.clientHeight - 7 };
@@ -630,7 +631,7 @@ export class Game {
             w.el.style.transform = `translate(${r.x}px, ${r.y}px)`;
             // the tail ends in the middle of the spot
             const mid = s.y + s.h * (below ? 0.53 : 0.47);
-            const art = bubbleArt(w.w, w.h, w.bar, s.x + s.w / 2 - r.x, below ? r.y - mid : mid - r.y - r.h, below);
+            const art = bubbleArt(w.w, w.h, w.bar, w.tip, s.x + s.w / 2 - r.x, below ? r.y - mid : mid - r.y - r.h, below, w.plain);
             if (art.back + art.front !== w.art) {
                 w.art = art.back + art.front;
                 w.el.querySelectorAll(':scope > svg').forEach((e) => e.remove());
@@ -836,7 +837,7 @@ export class Game {
             return b;
         };
         if (def.rotations) btn(ICONS.rotate, 'Rotate (R)', () => this.rotate(p));
-        if (def.rotations === 4) btn(ICONS.flip, 'Flip (F)', () => this.flip(p));
+        if (def.rotations === 4) btn(ICONS.flip, 'Flip (F)', () => this.flip(p), 'flip');
         if (def.colorable) {
             // The palette: this world's colours, the chosen one ticked. Nothing is pre-picked or suggested.
             const pal = document.createElement('div');
@@ -971,7 +972,6 @@ export class Game {
         this.snapshot();
         p.dir = def.rotations === 2 ? (((p.dir + 1) % 2) as Dir) : rotCW(p.dir);
         this.sfx.rotate();
-        this.tour?.did('rotate');
         this.changed();
     }
 
@@ -982,7 +982,6 @@ export class Game {
         this.snapshot();
         p.dir = opposite(p.dir);
         this.sfx.rotate();
-        this.tour?.did('flip');
         this.changed();
     }
 
@@ -1359,7 +1358,7 @@ export class Game {
     // ------------------------------------------------------------------ run
 
     private play(): void {
-        if (this.mode !== 'edit') return;
+        if (this.mode !== 'edit' || (this.tour && !this.tour.ready)) return;
         this.sfx.unlock();
         this.sim = simulate(this.board, this.placements);
         this.mode = 'run';
@@ -1394,7 +1393,9 @@ export class Game {
         this.view.fx.clear();
         this.hideModals();
         this.refreshUi();
-        if (failed && !this.tour && !this.prog.bulbKnown) {
+        // (no bulb on the first level yet: just say again what to do)
+        if (failed && !this.tour && this.levelNo === 1) this.say(this.level.hint!);
+        else if (failed && !this.tour && !this.prog.bulbKnown) {
             this.prog.bulbKnown = true;
             this.prog.save();
             this.say(BULB_LINE);
@@ -1455,6 +1456,7 @@ export class Game {
         this.doorPoke = this.doorPoke.map((v) => v + dt);
         this.petting.update(dt);
         this.tour?.update(dt);
+        this.lockPaw();
         if (this.mode === 'run' && this.sim) {
             this.runT += (dt / TICK_SECONDS) * this.speed;
             const evs = this.sim.events;
@@ -1864,14 +1866,19 @@ export class Game {
         this.say(this.chat(this.hintsLeft() === 0 ? HINT_CHAT.none : rec.last ? HINT_CHAT.tryAgain : HINT_CHAT.tryFirst));
     }
 
-    /** The helper cat shows a new player round the first level (tour.ts). */
-    private startTour(): void {
+    /** The levels where the helper cat shows how it works (tour.ts), and whether it already has. */
+    private guideOf(n: number): { lines: TourLines; seen: 'toured' | 'copycatShown' } | null {
+        if (n === 1) return { lines: SLIDE_TOUR, seen: 'toured' };
+        if (n === levelIn('workshop', 3)) return { lines: COPYCAT_TOUR, seen: 'copycatShown' };
+        return null;
+    }
+
+    private startTour({ lines, seen }: { lines: TourLines; seen: 'toured' | 'copycatShown' }): void {
         this.hideTip();
-        this.tour?.remove();
+        this.endTour();
         const goal = this.level.solution[0];
         const white = { color: 'white', size: 'medium' } as CatAttrs;
         const mine = () => this.placements.find((p) => !p.fixed) ?? null;
-        const shelfCat = () => $('shelfCats').querySelector('figure');
         const tile = (x: number, y: number): Area => {
             const w = this.wrap.getBoundingClientRect();
             const r = this.tileRect(x, y);
@@ -1881,30 +1888,25 @@ export class Game {
             const r = el?.getBoundingClientRect();
             return r && r.width ? { x: r.left - grow, y: r.top - grow, w: r.width + grow * 2, h: r.height + grow * 2 } : null;
         };
-        const button = (i: number) => (this.toolbar.classList.contains('hidden') ? null : of(this.toolbar.children[i], -2));
+        const door = this.board.doors[0];
+        const cat = (): Area => {
+            const S = this.view.S;
+            const c = this.view.startSpot(door);
+            const r = this.canvas.getBoundingClientRect();
+            return { x: r.left + c.x - S * 0.5, y: r.top + c.y - S * 0.74, w: S, h: S };
+        };
         const area = (spot: TourSpot): Area | null => {
             switch (spot) {
-                case 'cat': {
-                    const S = this.view.S;
-                    const c = this.view.startSpot(this.board.doors[0]);
-                    const r = this.canvas.getBoundingClientRect();
-                    return { x: r.left + c.x - S * 0.5, y: r.top + c.y - S * 0.74, w: S, h: S };
+                case 'cat':
+                    return cat();
+                case 'tray': {
+                    // the machine, with its name and how many there are
+                    const parts = [...document.querySelectorAll('.trayCard :is(canvas, .name, .count)')].flatMap((el) => of(el, 5) ?? []);
+                    if (!parts.length) return null;
+                    const x = Math.min(...parts.map((r) => r.x));
+                    const y = Math.min(...parts.map((r) => r.y));
+                    return { x, y, w: Math.max(...parts.map((r) => r.x + r.w)) - x, h: Math.max(...parts.map((r) => r.y + r.h)) - y };
                 }
-                // (the arrow that shows which way it goes)
-                case 'ahead': {
-                    const d = this.board.doors[0];
-                    return tile(d.x + DX[d.dir], d.y + DY[d.dir]);
-                }
-                case 'shelf':
-                    return of(shelfCat()?.querySelector('canvas'), 3);
-                case 'goal': {
-                    const b = this.board.boxes[0];
-                    const t = tile(b.x, b.y);
-                    const top = Math.min(t.y, of(this.wishes[0]?.el)?.y ?? t.y);
-                    return { x: t.x - 2, y: top - 4, w: t.w + 4, h: t.y + t.h - top + 6 };
-                }
-                case 'tray':
-                    return of(document.querySelector('.trayCard canvas'));
                 case 'tile':
                     return tile(goal.x, goal.y);
                 case 'machine': {
@@ -1912,20 +1914,21 @@ export class Game {
                     return p && tile(p.x, p.y);
                 }
                 case 'rotate':
-                    return button(0);
-                case 'flip':
-                    return button(1);
+                    return this.toolbar.classList.contains('hidden') ? null : of(this.toolbar);
                 case 'paw':
                     return of($('btnPlay'), 2);
             }
         };
-        const hop = (el: Element | null | undefined) => {
-            el?.classList.add('tourHop');
-            setTimeout(() => el?.classList.remove('tourHop'), 700);
-        };
+        document.body.classList.add('guided');
         this.tour = new Tour(
             {
                 area,
+                scenery: () => [
+                    cat(),
+                    tile(door.x + DX[door.dir], door.y + DY[door.dir]),
+                    ...this.board.boxes.map((b) => tile(b.x, b.y)),
+                    ...this.wishes.flatMap((w) => of(w.el) ?? []),
+                ],
                 machine: () => {
                     const p = mine();
                     return p && { right: p.x === goal.x && p.y === goal.y, dir: p.dir, selected: this.selected === p };
@@ -1933,13 +1936,11 @@ export class Game {
                 goalDir: goal.dir,
                 dragging: () => !!this.drag?.active,
                 editing: () => this.mode === 'edit' && this.screens.screen === 'game' && !this.screens.paused,
-                tapped: (spot) => {
+                hello: () => {
                     this.sfx.unlock();
-                    this.sfx.meow(1, spot === 'shelf' ? 'normal' : 'happy');
+                    this.sfx.meow(1, 'happy');
                     this.buzz(8);
-                    if (spot === 'cat') this.doorPoke[0] = 0;
-                    else if (spot === 'shelf') hop(shelfCat());
-                    else hop(this.wishes[0]?.el.querySelector('.wishCats'));
+                    this.doorPoke[0] = 0;
                 },
                 picture: (px) => {
                     const c = this.catIcon(white, px, 'happy');
@@ -1954,14 +1955,28 @@ export class Game {
                 piece: (dst, px) => this.paintMachineIcon(dst, this.pieceFor(this.level.tray[0]), px),
                 whoosh: () => this.sfx.whoosh(),
                 calm: () => this.prog.settings.effects === 'reduced',
-                done: () => {
-                    this.tour = null;
-                    this.prog.toured = true;
+                done: (skipped) => {
+                    this.endTour();
+                    this.prog[seen] = true;
                     this.prog.save();
+                    if (skipped && this.level.hint) this.say(this.level.hint, { opening: true });
                 },
             },
-            !mine(),
+            lines,
         );
+    }
+
+    /** While the helper cat is still explaining, the paw waits its turn. */
+    private lockPaw(): void {
+        $<HTMLButtonElement>('btnPlay').disabled = this.mode === 'edit' && !!this.tour && !this.tour.ready;
+    }
+
+    private endTour(): void {
+        this.tour?.remove();
+        this.tour = null;
+        this.lockPaw();
+        document.body.classList.remove('guided');
+        this.placeToolbar(); // the flip button is back
     }
 
     private calmTray(): void {
