@@ -20,6 +20,7 @@ import { Dir, DX, DY } from '../../scripts/SIM_Types';
 import { ComponentType } from '../../scripts/DATA_Components';
 import { model, namedRoot, onModelLoaded } from './assets';
 import { Visitors } from './visitors';
+import { dressKingdom, waveFlags } from './kingdom';
 import { CloseUp, CloseUpSpec } from './closeUp';
 import { OrderRow, OrderSpec, OrderView } from './orderView';
 import { CatPose, CatRig } from './catRig';
@@ -197,6 +198,8 @@ export class View3D {
 
     /** Level intro: the board springs in, then its pieces pop onto the tiles one by one. */
     private introPending = false;
+    /** World 7's castle, behind the board. */
+    private castle: THREE.Object3D | null = null;
     private introAt = -1;
     private pops: { o: THREE.Object3D; s: THREE.Vector3; delay: number }[] = [];
     /** Reduced effects: no intro. */
@@ -445,10 +448,35 @@ export class View3D {
         const propNames: string[] = [];
         for (const g of [model(`${w.id}-kit`)]) for (const o of g?.scene.children ?? []) if (o.name.startsWith('prop_')) propNames.push(o.name);
         if (!propNames.length && w.id === 'workshop') for (const o of model('workshop-kit')?.scene.children ?? []) if (o.name.startsWith('prop_')) propNames.push(o.name);
-        dressWorld(this.static3d, w, W, D, fromKit, propNames);
+        const lowPx = this.map.low ?? this.vh - 90;
+        this.castle = null;
+        if (w.id === 'medieval') {
+            const sink = 0.3 / Math.tan(this.elev); // (the ground lies lower than the floor)
+            this.castle = dressKingdom(
+                {
+                    W,
+                    D,
+                    elev: this.elev,
+                    view: this.vw / this.k,
+                    ground: (px, py) => {
+                        const p = this.pageToWorld(px, py);
+                        return { x: p.x, z: p.z - sink };
+                    },
+                    vw: this.vw,
+                    vh: this.vh,
+                    low: lowPx,
+                },
+                fromKit,
+                (o) => {
+                    shadowed(o);
+                    this.static3d.add(onPass(o, PASS_BOARD));
+                },
+            );
+        }
+        if (!this.castle) dressWorld(this.static3d, w, W, D, fromKit, propNames);
 
         // little life around the edges
-        const low = this.pageToWorld(this.vw / 2, this.map.low ?? this.vh - 90).z;
+        const low = this.pageToWorld(this.vw / 2, lowPx).z;
         this.visitors = new Visitors(
             w.id,
             {
@@ -582,6 +610,7 @@ export class View3D {
         // grid
         if (this.gridMesh) (this.gridMesh.material as THREE.MeshBasicMaterial).opacity = Math.min(1, f.grid * 0.42);
         this.visitors?.update(time, this.reducedMotion ? dt * 0.5 : dt);
+        if (this.castle && !this.reducedMotion) waveFlags(this.castle, time);
         // motes drift
         if (this.motes) {
             this.motes.rotation.y = Math.sin(time * 0.05) * 0.05;

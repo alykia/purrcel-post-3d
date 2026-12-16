@@ -144,7 +144,7 @@ export class Game {
         void loadModel('workshop-kit').then(() => {
             // then the other finished world kits, quietly, for the map islands, icons and accessories
             void loadModel('visitors');
-            const later = () => KITS_READY.forEach((k, i) => setTimeout(() => void loadModel(`${k}-kit`), 400 * i));
+            const later = () => [...KITS_READY.map((k) => `${k}-kit`), 'medieval-castle'].forEach((m, i) => setTimeout(() => void loadModel(m), 400 * i));
             if ('requestIdleCallback' in window) (window as unknown as { requestIdleCallback: (f: () => void) => void }).requestIdleCallback(later);
             else setTimeout(later, 800);
         });
@@ -323,6 +323,7 @@ export class Game {
         if (this.view.three) {
             loadUi(world);
             void loadModel(`${world.id}-kit`);
+            if (world.id === 'medieval') void loadModel('medieval-castle');
             this.view.three.setWorld(world);
             this.view.three.setBoard(this.board);
         }

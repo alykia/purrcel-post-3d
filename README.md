@@ -167,6 +167,7 @@ A level is solved when every box got exactly what it asked for and no cat went i
   `machines.ts` machines, `gear.ts` accessories, `dioramas.ts` menu and map islands,
   `closeUp.ts` the winning cats up close (`web/petting.ts` lets the player pet them),
   `orderView.ts` the cats a box wants, up close, with their names,
+  `kingdom.ts` World 7's castle behind the board and its courtyard (`medieval-castle.glb`),
   `visitors.ts` each world's little life around the board (wind-up mouse, butterflies, sheep, rocket,
   bats, drone, baby dragon; models in `visitors.glb`),
   `thumbs.ts` 3D icons for the shelf, goal cats (fluffy ones extra furry) and tray, `uiArt.ts` the toolbox, shelf, level-grid
