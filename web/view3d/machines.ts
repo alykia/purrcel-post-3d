@@ -45,6 +45,12 @@ const SKIN: Partial<Record<string, Partial<Record<ComponentType, string>>>> = {
     medieval: { launcher: 'm_catapult', fan: 'm_bellows', teleporter: 'm_portal_mirror' },
 };
 
+/** Turn around the vertical for a direction. */
+function turnOf(type: ComponentType, dir: Dir): number {
+    const n = COMPONENTS[type].rotations;
+    return n === 4 ? (-dir * Math.PI) / 2 : n === 2 && dir % 2 !== 0 ? -Math.PI / 2 : 0;
+}
+
 export class MachineObj {
     readonly root = new THREE.Group();
     private body = new THREE.Group();
@@ -54,6 +60,7 @@ export class MachineObj {
     private ghostMats: THREE.Material[] = [];
     private spin = 0;
     private lastGhost = -1;
+    private centred: { key: string; x: number; z: number; half: number } | null = null;
     key: string;
 
     constructor(
@@ -104,13 +111,58 @@ export class MachineObj {
         return null;
     }
 
+    /**
+     * How far to move the machine so that its picture, as the tilted camera sees it, is centred on
+     * its square (a tall machine standing on the middle of a square would look too high).
+     * e = camera elevation, zs = the root's depth scale. World units, measured on the resting pose.
+     * half = half the height of that picture.
+     */
+    centring(dir: Dir, e: number, zs: number): { x: number; z: number; half: number } {
+        const key = `${dir}|${e}|${zs}`;
+        if (this.centred?.key === key) return this.centred;
+        const rest = this.body.clone(true);
+        rest.position.set(0, 0, 0);
+        rest.scale.set(1, 1, 1);
+        rest.rotation.y = turnOf(this.type, dir);
+        // back to the resting pose (clone keeps the order of the parts)
+        const from: THREE.Object3D[] = [];
+        const to: THREE.Object3D[] = [];
+        this.body.traverse((o) => from.push(o));
+        rest.traverse((o) => to.push(o));
+        from.forEach((o, i) => {
+            const r = this.rest.get(o);
+            if (!r) return;
+            to[i].position.copy(r.p);
+            to[i].rotation.copy(r.r);
+            to[i].scale.copy(r.s);
+        });
+        rest.updateMatrixWorld(true);
+        const v = new THREE.Vector3();
+        let x0 = Infinity;
+        let x1 = -Infinity;
+        let y0 = Infinity;
+        let y1 = -Infinity;
+        rest.traverse((o) => {
+            const m = o as THREE.Mesh;
+            if (!m.isMesh || !m.visible) return;
+            const p = m.geometry.attributes.position;
+            for (let i = 0; i < p.count; i++) {
+                v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
+                const y = v.z * zs * Math.sin(e) - v.y * Math.cos(e);
+                x0 = Math.min(x0, v.x);
+                x1 = Math.max(x1, v.x);
+                y0 = Math.min(y0, y);
+                y1 = Math.max(y1, y);
+            }
+        });
+        const ok = x1 >= x0;
+        this.centred = { key, x: ok ? -(x0 + x1) / 2 : 0, z: ok ? -(y0 + y1) / 2 / Math.sin(e) : 0, half: ok ? (y1 - y0) / 2 : 0 };
+        return this.centred;
+    }
+
     /** Pose for this frame. */
     update(s: MachineState, time: number, dt: number, accent: string): void {
-        const def = COMPONENTS[s.type];
-        let rot = 0;
-        if (def.rotations === 4) rot = (-s.dir * Math.PI) / 2;
-        else if (def.rotations === 2) rot = s.dir % 2 === 0 ? 0 : -Math.PI / 2;
-        this.body.rotation.y = rot;
+        this.body.rotation.y = turnOf(s.type, s.dir);
         for (const t of this.tints) {
             if (t.kind === 'tint_paint') {
                 const hex = s.type === 'converter' ? FORM_HEX[s.form ?? ''] : s.color ? PAINT_HEX[s.color] : '#d9d2cc';

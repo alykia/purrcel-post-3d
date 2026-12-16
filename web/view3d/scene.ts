@@ -601,8 +601,18 @@ export class View3D {
                 this.dyn.add(o.root);
             }
             const p = this.tileToWorld(m.x, m.y);
-            o.root.position.set(p.x, 0, p.z);
-            o.root.scale.set(1, 1, Math.min(1.15, Math.max(0.8, this.tileD)));
+            const zs = Math.min(1.15, Math.max(0.8, this.tileD));
+            const mid = o.centring(m.dir, this.elev, zs);
+            o.root.position.set(p.x + mid.x, 0, p.z + mid.z);
+            if (m.y === this.board.h - 1) {
+                // bottom row: never over the frame's front rail, and nearer to the camera (which
+                // does not move it on screen) so the rail does not hide its foot
+                const over = mid.half - (this.tileD * Math.sin(this.elev)) / 2;
+                if (over > 0) o.root.position.z -= over / Math.sin(this.elev);
+                o.root.position.y += 0.4 * Math.sin(this.elev);
+                o.root.position.z += 0.4 * Math.cos(this.elev);
+            }
+            o.root.scale.set(1, 1, zs);
             o.update(m, time, dt, this.world!.theme.accent);
             onPass(o.root, PASS_BOARD);
         }
