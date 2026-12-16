@@ -172,6 +172,7 @@ export class Game {
                 this.buildWishes();
                 this.buildTray();
                 this.refreshUi();
+                if (this.peek) this.paintPeek();
             }
             this.screens.paintPause();
             if (this.screens.screen === 'menu') this.stage?.showMenu();
@@ -1800,12 +1801,7 @@ export class Game {
         const el = $('peek');
         $('peekText').textContent = text;
         this.peek = { cell: o.cell ? { x: o.cell.x, y: o.cell.y } : null, opening: !!o.opening };
-        const cat = this.catIcon({ color: 'white', size: 'medium' } as CatAttrs, 66);
-        const shot = this.thumbs?.cat({ color: 'white', size: 'medium' } as CatAttrs, null, -0.55);
-        if (shot) blit(cat, shot, 66);
-        $('peekCat').replaceChildren(cat);
-        const paw = $<HTMLCanvasElement>('peekPaw');
-        paw.classList.toggle('hidden', !o.cell || !this.thumbs || !paintPaw(paw, this.thumbs, this.world));
+        this.paintPeek();
         el.classList.remove('hidden');
         this.placePeek();
         el.style.animation = 'none';
@@ -1813,6 +1809,16 @@ export class Game {
         el.style.animation = '';
         clearTimeout(this.tipTimer);
         if (!o.opening) this.tipTimer = window.setTimeout(() => this.hideTip(), Math.max(5200, 2400 + text.length * 75));
+    }
+
+    /** The helper cat's pictures (again when the 3D cat arrives after it started talking). */
+    private paintPeek(): void {
+        const cat = this.catIcon({ color: 'white', size: 'medium' } as CatAttrs, 66);
+        const shot = this.thumbs?.cat({ color: 'white', size: 'medium' } as CatAttrs, null, -0.55);
+        if (shot) blit(cat, shot, 66);
+        $('peekCat').replaceChildren(cat);
+        const paw = $<HTMLCanvasElement>('peekPaw');
+        paw.classList.toggle('hidden', !this.peek?.cell || !this.thumbs || !paintPaw(paw, this.thumbs, this.world));
     }
 
     /** Beside the tile it points at; otherwise wherever it covers the least. */
