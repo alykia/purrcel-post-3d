@@ -10,8 +10,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Purrcel Post" />
-  <script type="module" crossorigin src="./assets/index-c-3f1Qd_.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-84yHII34.css">
+  <script type="module" crossorigin src="./assets/index-DgM8mQSN.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-n9-ibEDJ.css">
 </head>
 <body>
     <canvas id="scene3d" aria-hidden="true"></canvas>
@@ -73,6 +73,13 @@
                 </div>
             </div>
         </footer>
+
+        <!-- A tapped goal: the cats it waits for, large (3D, behind this), with their names -->
+        <div id="order" class="hidden" role="dialog" aria-modal="true" aria-labelledby="orderTitle" tabindex="-1">
+            <h2 id="orderTitle"></h2>
+            <div id="orderRows"></div>
+            <small>Tap to go back</small>
+        </div>
 
         <!-- Level complete: the delivered cats close up (3D, behind this), and one tap to the next level -->
         <div id="win" class="hidden">
