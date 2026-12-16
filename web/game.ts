@@ -119,7 +119,7 @@ export class Game {
     private toolbar = $<HTMLElement>('toolbar');
     private bin = $<HTMLButtonElement>('btnBin');
     /** The thought bubbles: one per delivery spot (its size, and where it floats now). */
-    private wishes: { box: string; el: HTMLElement; bar: number; w: number; h: number; at?: Rect; art?: string }[] = [];
+    private wishes: { box: string; el: HTMLElement; bar: number; tip: number; plain: boolean; w: number; h: number; at?: Rect; art?: string }[] = [];
     private wishS = 0;
     /** Spots whose bubble hangs under them. */
     private bubbleBelow = new Set<string>();
@@ -494,7 +494,7 @@ export class Game {
         return fig;
     }
 
-    /** What each delivery spot wants: its cats popping out over a plate with their size letters. Returns what `placeWishBubbles` does. */
+    /** What each delivery spot wants: its cats popping out over a plate with their size letters (no plate when there is nothing to write). Returns what `placeWishBubbles` does. */
     private buildWishes(): number {
         const layer = $('wishes');
         layer.innerHTML = '';
@@ -509,9 +509,10 @@ export class Game {
             const all = b.wants.flatMap((w) => Array.from({ length: w.count }, () => w));
             const body = Math.max(26, Math.min(38, this.view.S * 0.56)) * (all.length > 3 ? 0.7 : all.length > 2 ? 0.84 : all.length > 1 ? 0.92 : 1);
             const sizes = this.showsSizes();
-            // nothing to write on the plate: just a slim ledge for the paws
-            const blank = !sizes && b.wants.every((w) => !w.fluffy);
-            const bar = Math.round(Math.max(17, body * 0.56) * (blank ? 0.6 : 1));
+            // no sizes yet and nobody fluffy: no plate, the paws hold the bubble's edge
+            const plain = !sizes && b.wants.every((w) => !w.fluffy);
+            const tip = Math.round(Math.max(17, body * 0.56));
+            const bar = plain ? 5 : tip;
             el.style.setProperty('--bar', `${bar}px`);
             const row = document.createElement('div');
             row.className = 'wishCats';
@@ -536,11 +537,11 @@ export class Game {
             el.setAttribute('role', 'img');
             el.setAttribute('aria-label', `${this.world.destName} ${b.id} wants ${b.wants.map((w) => `${w.count} ${describeCat(w, sizes)}`).join(', ')}`);
             layer.appendChild(el);
-            const w = Math.max(Math.round(bar * 1.8), Math.round(row.offsetWidth + 8));
+            const w = Math.max(Math.round(tip * 1.8), Math.round(row.offsetWidth + 8));
             const h = Math.round(row.offsetHeight);
             el.style.width = `${w}px`;
             el.style.height = `${h}px`;
-            this.wishes.push({ box: b.id, el, bar, w, h });
+            this.wishes.push({ box: b.id, el, bar, tip, plain, w, h });
         }
         return this.placeWishBubbles();
     }
@@ -613,7 +614,7 @@ export class Game {
         if (!this.wishes.length) return 0;
         const spots = this.wishes.map((w) => {
             const b = this.board.boxes.find((q) => q.id === w.box)!;
-            return { spot: this.tileRect(b.x, b.y), w: w.w, h: w.h, reach: Math.max(0, w.w / 2 - w.bar * 0.7) };
+            return { spot: this.tileRect(b.x, b.y), w: w.w, h: w.h, reach: Math.max(0, w.w / 2 - w.tip * 0.7) };
         });
         // (its top edge stays clear of the shelf's IN sign)
         const area = { x: 3, y: 3, w: this.wrap.clientWidth - 6, h: this.wrap.clientHeight - 7 };
@@ -630,7 +631,7 @@ export class Game {
             w.el.style.transform = `translate(${r.x}px, ${r.y}px)`;
             // the tail ends in the middle of the spot
             const mid = s.y + s.h * (below ? 0.53 : 0.47);
-            const art = bubbleArt(w.w, w.h, w.bar, s.x + s.w / 2 - r.x, below ? r.y - mid : mid - r.y - r.h, below);
+            const art = bubbleArt(w.w, w.h, w.bar, w.tip, s.x + s.w / 2 - r.x, below ? r.y - mid : mid - r.y - r.h, below, w.plain);
             if (art.back + art.front !== w.art) {
                 w.art = art.back + art.front;
                 w.el.querySelectorAll(':scope > svg').forEach((e) => e.remove());

@@ -1031,6 +1031,14 @@ body:not([data-screen='game']) #app {
     filter: drop-shadow(0 3px 3px rgba(40, 15, 35, 0.3));
 }
 
+.wishPlate.lip {
+    filter: none;
+}
+
+.wish .tip {
+    fill: var(--rim, var(--c));
+}
+
 .wish .rim {
     fill: none;
     stroke: var(--rim, var(--c));
