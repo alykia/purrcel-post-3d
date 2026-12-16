@@ -15,7 +15,7 @@ export const PAINT_SWATCH: Record<CatColor, string> = {
     white: '#ffffff',
     orange: '#ff9d3c',
     black: '#3b3346',
-    grey: '#aaa3a1',
+    grey: '#8b8f9d',
     green: '#86d873',
     purple: '#a77de8',
     pink: '#ff9cc2',
