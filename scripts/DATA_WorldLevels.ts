@@ -15,9 +15,9 @@
  *
  * Edit a hand-made level here, then run `npx tsx tools/worlds.ts` to validate every level.
  */
-import { CatAttrs, CatColor } from './DATA_Cats';
+import { CatAttrs, CatColor, catKey } from './DATA_Cats';
 import { HAND_LEVELS as OLD } from './DATA_Campaign';
-import { cat, D, L, LevelDef, R, U, W } from './DATA_Levels';
+import { cat, D, L, LevelDef, R, U, W, Want } from './DATA_Levels';
 import { LESSON_BY_ID } from './DATA_Lessons';
 import { openingLine } from './GEN_Openings';
 import { WORLD_GEN } from './DATA_WorldGen';
@@ -921,20 +921,35 @@ export const WORLD_HAND: LevelDef[] = [
     },
 ];
 
-/** First level with a machine that changes a cat's size. Before it, sizes mean nothing yet. */
+/** First level with a machine that changes a cat's size. */
 export const SIZES_FROM = at('bedtime', 1);
 
-/** Before sizes are taught every cat is a medium one, and the screens show no S / M / L. */
+/** Sizes only matter on a level with a machine that changes them. */
+export function usesSizes(lv: LevelDef): boolean {
+    return [...lv.tray, ...(lv.fixed ?? [])].some((m) => m.type === 'chonk' || m.type === 'smol');
+}
+
+/** On the other levels every cat is a medium one, and the screens show no S / M / L. */
 export function allMedium(lv: LevelDef): LevelDef {
     for (const d of lv.doors) for (const c of d.cats) c.size = 'medium';
-    for (const b of lv.boxes) for (const w of b.wants) w.size = 'medium';
+    for (const b of lv.boxes) {
+        const wants = new Map<string, Want>();
+        for (const w of b.wants) {
+            w.size = 'medium';
+            // orders that only differed in size are one order now
+            const same = wants.get(catKey(w));
+            if (same) same.count += w.count;
+            else wants.set(catKey(w), w);
+        }
+        b.wants = [...wants.values()];
+    }
     return lv;
 }
 
 /** Every adventure level in order, with its world's palette. */
 export const WORLD_LEVELS: LevelDef[] = (() => {
     const all = [...WORLD_HAND, ...WORLD_GEN].sort((a, b) => a.id - b.id);
-    for (const lv of all) if (lv.id < SIZES_FROM) allMedium(lv);
+    for (const lv of all) if (!usesSizes(lv)) allMedium(lv);
     for (const lv of all) {
         const w = worldOfLevel(lv.id);
         lv.palette = [...w.palette];

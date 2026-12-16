@@ -5,7 +5,7 @@
 import { CatAttrs, CatColor, COLOR_LABEL, describeCat, SIZES } from '../scripts/DATA_Cats';
 import { COMPONENTS, ComponentType, isConfigurable, Placement, TIMING } from '../scripts/DATA_Components';
 import { LevelDef, TrayItem } from '../scripts/DATA_Levels';
-import { CAMPAIGN_SIZE, SIZES_FROM, WORLD_LEVELS, WORLD_START } from '../scripts/DATA_WorldLevels';
+import { CAMPAIGN_SIZE, usesSizes, WORLD_LEVELS, WORLD_START } from '../scripts/DATA_WorldLevels';
 import { machineName, WorldDef, WORLDS } from '../scripts/DATA_Worlds';
 import { View3D } from './view3d/scene';
 import { loadModel, onModelLoaded } from './view3d/assets';
@@ -404,9 +404,9 @@ export class Game {
     /** Cats are drawn at their real proportions: size is half of what an order is about. */
     private static readonly CAT_PX = { small: 0.74, medium: 1, large: 1.26 };
 
-    /** S / M / L mean nothing until a machine that changes sizes has turned up. */
+    /** S / M / L mean nothing without a machine that changes sizes. */
     private showsSizes(): boolean {
-        return this.level.id >= SIZES_FROM;
+        return usesSizes(this.level);
     }
 
     private catFigure(c: CatAttrs, px: number, mood: Mood | null): HTMLElement {
@@ -510,7 +510,7 @@ export class Game {
             const all = b.wants.flatMap((w) => Array.from({ length: w.count }, () => w));
             const body = Math.max(26, Math.min(38, this.view.S * 0.56)) * (all.length > 3 ? 0.7 : all.length > 2 ? 0.84 : all.length > 1 ? 0.92 : 1);
             const sizes = this.showsSizes();
-            // no sizes yet and nobody fluffy: no plate, the paws hold the bubble's edge
+            // no sizes and nobody fluffy: no plate, the paws hold the bubble's edge
             const plain = !sizes && b.wants.every((w) => !w.fluffy);
             const tip = Math.round(Math.max(17, body * 0.56));
             const bar = plain ? 5 : tip;

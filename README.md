@@ -17,7 +17,7 @@ Seven themed worlds, 195 levels in all:
 | 6 Robot Factory | 106-145 (40) | Robot Converter, Magnetic Launcher, Smol Machine | charging stations |
 | 7 Medieval Kingdom | 146-195 (50) | Armour Forge, Crown Machine | royal cushions |
 
-Every cat is medium until sizes come in (level 31), and S / M / L are only shown from there on.
+S / M / L only show on levels with a Chonk or Smol Machine; on all the others every cat is medium.
 
 Finishing every level of a world opens the next one. Vite + TypeScript + three.js: the board is drawn
 in 3D with a fixed camera, but the rules are a deterministic 2D grid simulation, so the same machines
