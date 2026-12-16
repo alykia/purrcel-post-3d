@@ -60,6 +60,7 @@ screens: `menu.mp3`, `map.mp3`, `workshop.mp3`, `bedtime.mp3`, `space.mp3`, `got
    hint needs a new run that failed (at least one machine down, and the cats doing something they
    had not done before). Hints go from what went wrong, to which machine could help, to where one
    goes. Asking again without a new try only repeats the last hint. They never finish a level.
+   On the very first level the helper cat shows how everything works (again: Settings, How to play).
 
 Keyboard: Space = play / stop, R = rotate, F = flip, C = colour, Delete = remove, Ctrl+Z = undo.
 
@@ -87,8 +88,10 @@ A level is solved when every box got exactly what it asked for and no cat went i
 ## Levels and generation
 
 - `scripts/DATA_Lessons.ts`: how the adventure teaches, level by level. Every machine comes alone,
-  then two of it, then mixed with known ones for two levels, before the next machine appears. Each
-  entry lists exactly the machines in that level, with its name and hint. `scripts/GEN_Teaching.ts`
+  then two of it, then mixed with known ones for two levels, before the next machine appears. A level
+  that doesn't use the newest machine belongs before that machine arrives (except free play). Each
+  entry lists exactly the machines in that level, with its name and opening line (the other levels'
+  opening lines are worked out from the level by `scripts/GEN_Openings.ts`). `scripts/GEN_Teaching.ts`
   checks the finished levels against those rules.
 - `scripts/DATA_WorldLevels.ts`: the adventure. World sizes (`WORLD_SIZE`) and the hand-made lessons.
   `scripts/DATA_WorldGen.ts`: the other lessons and levels, made by `tools/build-worlds.ts` and
@@ -145,15 +148,20 @@ A level is solved when every box got exactly what it asked for and no cat went i
   rules, `SIM_Run.ts` the simulation, `GEN_*` generation and validation.
 - `web/game.ts` level flow, input, HUD, the hint button. `web/hints.ts` the hint rules:
   how many a level has (1 or 2 machines: 1 or 2 hints, 3 to 5: 3, more: 4) and what each one says. It
-  looks for a way to finish the player's own build before using the reference solution. Used hints are
-  saved, and come back only when the level is solved. `web/screens.ts` main menu, world map, level grids,
+  looks for a way to finish the player's own build before using the reference solution, then talks
+  about the first cat that goes wrong and the one change that helps it. `tools/hint-check.ts` (part of
+  `npm.cmd test`; `show=1` prints them) tries them on about 1,000 stuck boards. Used hints are
+  saved, and come back only when the level is solved. `web/tour.ts` the guided first level (its lines: `TOUR_LINES` in
+  `scripts/DATA_Messages.ts`). `web/screens.ts` main menu, world map, level grids,
   pause, settings, credits, a new world's arrival. The map's "Coming soon" islands: `COMING_SOON` in
   `scripts/DATA_Worlds.ts` (add a finished world to `WORLDS`, then lower it by one). `web/wishes.ts` the goal bubbles (a tiny Fluffifier beside the letter means a fluffy cat): their shape, and
   where they go (above their spot, tail in its middle; below or to the side only to keep something in sight). `web/progress.ts` saves (and migration from the 2D prototype).
 - `web/view3d/`: `scene.ts` the 3D board, `catRig.ts` the mochi cat (moods, poses, accessories),
   `fur.ts` the fluffy coat,
   `machines.ts` machines, `gear.ts` accessories, `dioramas.ts` menu and map islands,
-  `closeUp.ts` the winning cats up close,
+  `closeUp.ts` the winning cats up close (`web/petting.ts` lets the player pet them),
+  `visitors.ts` each world's little life around the board (wind-up mouse, butterflies, sheep, rocket,
+  bats, drone, baby dragon; models in `visitors.glb`),
   `thumbs.ts` 3D icons for the shelf, goal cats (fluffy ones extra furry) and tray, `uiArt.ts` the toolbox, shelf, level-grid
   frame and pause pillow drawn from the `*-ui` models, `assets.ts` model loading.
 - `web/render.ts` playback timing and the 2D overlay (route dots, labels). `web/route.ts` where those dots go. `web/fx.ts`

@@ -44,6 +44,8 @@ export interface ScreenHost {
     /** Leave the level (game screen hidden). */
     leaveLevel(): void;
     restartLevel(): void;
+    /** The guided first level, again. */
+    howToPlay(): void;
     currentLevel(): number;
 }
 
@@ -119,6 +121,12 @@ export class Screens {
             h.prog.save();
             $('settings').classList.add('hidden');
             this.showCredits();
+        });
+        $('btnHowTo').addEventListener('click', () => {
+            tap();
+            h.prog.save();
+            $('settings').classList.add('hidden');
+            h.howToPlay();
         });
         $('btnCloseCredits').addEventListener('click', () => {
             tap();
@@ -560,7 +568,7 @@ export class Screens {
         this.settingsFrom = from;
         this.syncSettings();
         // the credits need the whole screen: not from the middle of a level
-        $('btnCredits').classList.toggle('hidden', from === 'pause');
+        for (const id of ['btnCredits', 'btnHowTo']) $(id).classList.toggle('hidden', from === 'pause');
         $('settings').classList.remove('hidden');
     }
 

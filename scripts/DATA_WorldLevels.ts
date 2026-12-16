@@ -19,6 +19,7 @@ import { CatAttrs, CatColor } from './DATA_Cats';
 import { HAND_LEVELS as OLD } from './DATA_Campaign';
 import { cat, D, L, LevelDef, R, U, W } from './DATA_Levels';
 import { LESSON_BY_ID } from './DATA_Lessons';
+import { openingLine } from './GEN_Openings';
 import { WORLD_GEN } from './DATA_WorldGen';
 import { levelIn as at, WORLD_SIZE, WORLD_START, WorldId, WORLDS } from './DATA_Worlds';
 
@@ -124,7 +125,7 @@ export const WORLD_HAND: LevelDef[] = [
         ],
     },
     {
-        id: at('workshop', 13),
+        id: at('workshop', 14),
         name: '',
         hint: '',
         difficulty: 'easy',
@@ -155,7 +156,7 @@ export const WORLD_HAND: LevelDef[] = [
         ],
     },
     {
-        id: at('workshop', 14),
+        id: at('workshop', 13),
         name: '',
         hint: '',
         difficulty: 'easy',
@@ -224,7 +225,33 @@ export const WORLD_HAND: LevelDef[] = [
 
     // ------------------------------------------------------------ World 2: The Great Meow-tdoors
     reuse(3, at('garden', 1)),
-    reuse(11, at('garden', 5)),
+    reuse(11, at('garden', 6)),
+    {
+        id: at('garden', 9),
+        name: '',
+        hint: '',
+        difficulty: 'easy',
+        layout: [
+            '. . . ~ ~ .', //
+            '. . . ~ ~ A',
+            '. . . ~ ~ .',
+            '. . . ~ ~ .',
+            '. # . . # .',
+            '. . . . . .',
+        ],
+        doors: [{ side: 'bottom', at: 0, cats: [cat('grey', 'medium')] }],
+        boxes: [{ id: 'A', wants: [{ ...W('grey', 'medium'), fluffy: true }] }],
+        tray: [
+            { type: 'redirector', count: 1, dir: D },
+            { type: 'launcher', count: 1, dir: U },
+            { type: 'fluff', count: 1 },
+        ],
+        solution: [
+            { type: 'redirector', x: 0, y: 1, dir: R },
+            { type: 'fluff', x: 1, y: 1, dir: R },
+            { type: 'launcher', x: 2, y: 1, dir: R },
+        ],
+    },
     {
         id: at('garden', 11),
         name: '',
@@ -384,9 +411,9 @@ export const WORLD_HAND: LevelDef[] = [
 
     // ------------------------------------------------------------ World 3: Past Your Bedtime
     reuse(4, at('bedtime', 1)),
-    reuse(10, at('bedtime', 5)),
+    reuse(10, at('bedtime', 6)),
     {
-        id: at('bedtime', 6),
+        id: at('bedtime', 7),
         name: '',
         hint: '',
         difficulty: 'easy',
@@ -433,12 +460,12 @@ export const WORLD_HAND: LevelDef[] = [
         tray: [{ type: 'antenna', count: 1 }],
         solution: [{ type: 'antenna', x: 2, y: 2, dir: R }],
     },
-    reuse(9, at('space', 3), {
+    reuse(9, at('space', 4), {
         doors: [{ side: 'left', at: 2, cats: [cat('green', 'small')] }],
         boxes: [{ id: 'A', wants: [W('green', 'small')] }],
     }),
     {
-        id: at('space', 4),
+        id: at('space', 5),
         name: '',
         hint: '',
         difficulty: 'easy',
@@ -460,7 +487,7 @@ export const WORLD_HAND: LevelDef[] = [
         ],
     },
     {
-        id: at('space', 5),
+        id: at('space', 6),
         name: '',
         hint: '',
         difficulty: 'easy',
@@ -509,7 +536,7 @@ export const WORLD_HAND: LevelDef[] = [
     },
 
     {
-        id: at('space', 7),
+        id: at('space', 8),
         name: '',
         hint: '',
         difficulty: 'easy',
@@ -535,7 +562,7 @@ export const WORLD_HAND: LevelDef[] = [
         ],
     },
     {
-        id: at('space', 8),
+        id: at('space', 9),
         name: '',
         hint: '',
         difficulty: 'easy',
@@ -869,7 +896,7 @@ export const WORLD_HAND: LevelDef[] = [
         ],
     },
     {
-        id: at('medieval', 9),
+        id: at('medieval', 10),
         name: '',
         hint: '',
         difficulty: 'easy',
@@ -915,6 +942,10 @@ export const WORLD_LEVELS: LevelDef[] = (() => {
         if (lesson) {
             lv.name = lesson.name;
             lv.hint = lesson.hint;
+        } else {
+            // worked out when the level opens
+            let line: string | null = null;
+            Object.defineProperty(lv, 'hint', { get: () => (line ??= openingLine(lv, w)), enumerable: true });
         }
         lv.world = w.id;
     }

@@ -18,11 +18,19 @@ for (const w of WORLDS) {
     if (n !== WORLD_SIZE[w.id]) { console.log(`World ${w.number}: ${n}/${WORLD_SIZE[w.id]} levels`); bad++; }
 }
 const teaching = checkTeaching(WORLD_LEVELS);
+/** Two levels close together that start, end and get solved on the same tiles feel like the same level. */
+const plan = (lv: (typeof WORLD_LEVELS)[number]) => {
+    const spots = lv.layout.flatMap((r, y) => r.split(' ').map((c, x) => (/[A-Z]/.test(c) ? `${x},${y}` : '')).filter(Boolean));
+    return JSON.stringify([lv.layout.length, lv.doors.map((d) => [d.side, d.at, d.pad]), spots, lv.solution.map((p) => `${p.x},${p.y}`).sort()]);
+};
+const TWIN_GAP = 4;
 for (const lv of WORLD_LEVELS) {
     const w = worldOfLevel(lv.id);
     const errs = validateLevel(lv, { strict: true });
     for (const t of [...lv.tray.map((x) => x.type), ...(lv.fixed ?? []).map((x) => x.type)]) if (!w.pool.includes(t)) errs.push(`machine ${t} is not in ${w.id}'s pool`);
     errs.push(...(teaching.errors.get(lv.id) ?? []).map((e) => `teaching: ${e}`));
+    const twin = WORLD_LEVELS.find((o) => o.id < lv.id && o.id >= lv.id - TWIN_GAP && plan(o) === plan(lv));
+    if (twin) errs.push(`plays just like level ${twin.id}`);
     const d = analyzeDifficulty(lv, { search: false });
     let extra = '';
     if (solve) { const r = searchSolutions(lv, new Board(lv), { budget: 200_000 }); extra = ` solutions ${r.solutions.length}${r.capped ? '+' : ''}`; }

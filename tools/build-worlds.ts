@@ -21,11 +21,10 @@ import { Lesson, LESSON_BY_ID, LESSONS } from '../scripts/DATA_Lessons';
 import { searchSolutions } from '../scripts/GEN_Search';
 import { Board } from '../scripts/SIM_Board';
 import { generateLevel, TemplateId, templatesFor, Tier } from '../scripts/GEN_Generator';
-import { TEMPLATE_HINTS } from '../scripts/GEN_Names';
 import { validateLevel } from '../scripts/GEN_Validate';
 import { allMedium, SIZES_FROM, WORLD_HAND, WORLD_SIZE, WORLD_START, worldOfLevel } from '../scripts/DATA_WorldLevels';
 import { WorldDef, WorldId, WORLDS } from '../scripts/DATA_Worlds';
-import { EXTRA_HINTS, Tag, WORLD_NAMES } from './world-names';
+import { Tag, WORLD_NAMES } from './world-names';
 
 interface Slot {
     id: number;
@@ -46,12 +45,17 @@ const CURVE: Record<WorldId, [number, number]> = { workshop: [1, 9], garden: [4,
  * the puzzles of the worlds after it. (Never change these numbers; a new world gets a free range.)
  */
 const SEED_BASE: Record<WorldId, number> = { workshop: 0, garden: 200, bedtime: 10, space: 25, gothic: 50, robots: 80, medieval: 120 };
+/** Lessons that changed places keep their puzzles: the seed number of lesson 1, 2, 3... */
+const LESSON_SEEDS: Partial<Record<WorldId, number[]>> = {
+    garden: [1, 2, 3, 4, 9, 5, 6, 7, 8],
+    bedtime: [3, 4, 5, 6, 1, 7, 8, 9, 10, 2],
+    space: [1, 2, 9, 3, 4, 5, 6, 7, 8],
+    medieval: [1, 2, 3, 4, 5, 6, 7, 8, 10, 9],
+};
 const seedId = (id: number) => {
     const w = worldOfLevel(id).id;
-    let n = id - WORLD_START[w] + 1;
-    // the night world's two Fluffifier lessons moved to the garden: the lessons after them keep their puzzles
-    if (w === 'bedtime' && n <= 10) n = n <= 8 ? n + 2 : n - 8;
-    return SEED_BASE[w] + n;
+    const n = id - WORLD_START[w] + 1;
+    return SEED_BASE[w] + (LESSON_SEEDS[w]?.[n - 1] ?? n);
 };
 /**
  * The plan of a world whose machines changed after its levels were made, so a rebuild still gives
@@ -289,13 +293,7 @@ if (arg('--slot')) {
         if (seen.has(k)) console.log(`SAME LAYOUT: ${seen.get(k)} and ${lv.id}`);
         seen.set(k, lv.id);
     }
-    let prevHint = '';
-    for (const lv of out) {
-        const list = [...(TEMPLATE_HINTS[lv.template as TemplateId] ?? []), ...(EXTRA_HINTS[lv.template as TemplateId] ?? [])];
-        let i = seedId(lv.id) % list.length;
-        if (list[i] === prevHint) i = (i + 1) % list.length;
-        lv.hint = prevHint = list[i];
-    }
+    for (const lv of out) lv.hint = ''; // lessons have theirs, GEN_Openings.ts makes the others
     console.log(`${out.length}/${todo.length} levels in ${Math.round((Date.now() - t0) / 1000)} s`);
     if (only === null) {
         if (out.length !== todo.length) throw new Error('some slots have no level: nothing written');

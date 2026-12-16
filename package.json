@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --port 5175 --strictPort",
     "build": "vite build",
-    "test": "tsx tools/levels.ts && tsx tools/worlds.ts && tsx tools/route-check.ts",
+    "test": "tsx tools/levels.ts && tsx tools/worlds.ts && tsx tools/route-check.ts && tsx tools/hint-check.ts",
     "typecheck": "tsc -p tsconfig.json",
     "deploy": "node tools/deploy.mjs"
   },

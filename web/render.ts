@@ -91,6 +91,16 @@ const TAU = Math.PI * 2;
 const SPLIT = 0.28;
 /** How far back from the middle of its tile a cat waits at a door (tiles). */
 const DOORSTEP = 0.16;
+/**
+ * Several cats coming in by one start spot stand in a queue: how far each one is [back, aside], in
+ * tiles. At a door the line goes out through it; on a start cushion they all squeeze on.
+ */
+const QUEUE: Record<'door' | 'pad', [back: number, aside: number][][]> = {
+    door: [[[-0.05, 0.06], [0.5, -0.07]], [[-0.1, 0.07], [0.34, -0.12], [0.74, 0.05]]],
+    pad: [[[-0.16, 0.07], [0.2, -0.09]], [[-0.2, 0.08], [0.06, -0.13], [0.3, 0.06]]],
+};
+/** Ticks after a cat sets off until the next one moves up, and how long that takes it. */
+const MOVE_UP = [0.8, 0.9];
 
 export class BoardView {
     readonly canvas: HTMLCanvasElement;
@@ -347,12 +357,16 @@ export class BoardView {
                 squash: poke < 0.12 ? 0.2 : 0,
             };
             items.push({ depth: d.y, draw: () => this.drawCatAt(d, st.time) });
+            // the rest of the queue, behind it
+            const step = this.startSpot(door, 0);
+            for (const w of this.waiting(st, door, di).slice(1)) {
+                const q: CatDraw = { ...w.d, x: d.x + w.d.x - step.x, y: d.y + w.d.y - step.y };
+                items.push({ depth: q.y - 1, draw: () => this.drawCatAt(q, st.time) });
+            }
             if (door.isPad && !playing) {
                 const pc = this.cellCenter(door.ox, door.oy);
                 items.push({ depth: 2e6 - 1, draw: () => drawStartArrow(ctx, pc.x, pc.y, door.dir, S, st.time, PAD_COLORS[di % PAD_COLORS.length]) });
             }
-            const queued = !playing ? door.cats.length : 0;
-            if (queued > 1) items.push({ depth: 2e6, draw: () => this.label(`×${queued}`, d.x + S * (door.oy < 0 ? 0.55 : 0.3), d.y - S * (door.oy < 0 ? 0.1 : 0.7), '#6b3d1f', S * 0.22) });
         });
         for (const box of board.boxes) {
             const c = this.cellCenter(box.x, box.y);
@@ -403,15 +417,41 @@ export class BoardView {
         this.fx.draw(ctx);
     }
 
-    /** Where a waiting cat stands: on its start cushion, or just inside its door (always a clear tile). */
-    startSpot(door: Board['doors'][number]): { x: number; y: number } {
-        if (door.isPad) return this.ground(door.ox, door.oy);
-        return this.ground(door.x - DX[door.dir] * DOORSTEP, door.y - DY[door.dir] * DOORSTEP);
+    /** Where a waiting cat stands: on its start cushion, or just inside its door (always a clear tile). `place`: its place in the queue (may be between two). */
+    startSpot(door: Board['doors'][number], place = 0): { x: number; y: number } {
+        const line = QUEUE[door.isPad ? 'pad' : 'door'][Math.min(3, door.cats.length) - 2] ?? [[door.isPad ? 0 : DOORSTEP, 0]];
+        const a = line[Math.min(line.length - 1, Math.floor(place))];
+        const b = line[Math.min(line.length - 1, Math.ceil(place))];
+        const u = place - Math.floor(place);
+        const back = a[0] + (b[0] - a[0]) * u;
+        const aside = a[1] + (b[1] - a[1]) * u;
+        const [dx, dy] = [DX[door.dir], DY[door.dir]];
+        const [x, y] = door.isPad ? [door.ox, door.oy] : [door.x, door.y];
+        // (a line going up or down the screen needs more room sideways, or its cats hide each other)
+        return this.ground(x - dx * back + Math.abs(dy) * aside * 2.6, y - dy * back + Math.abs(dx) * aside);
     }
 
-    /** Do these two cats come in by the same start spot? */
-    private entersWith(a: CatTrack, b: CatTrack): boolean {
-        return a.parent === null && b.parent === null && a.moves[0]?.fx === b.moves[0]?.fx && a.moves[0]?.fy === b.moves[0]?.fy;
+    /** The cats still waiting at a start spot, first one first. As one sets off, the others move up. */
+    private waiting(st: ViewState, door: Board['doors'][number], di: number): { key: string; nth: number; d: CatDraw }[] {
+        const poke = st.doorPoke[di] ?? 99;
+        const make = (attrs: CatAttrs, place: number, nth: number, walking: boolean): CatDraw => {
+            const g = this.startSpot(door, place);
+            const p = poke - nth * 0.12;
+            return {
+                ...this.baseDraw(di * 3.1 + nth * 1.9), x: g.x, y: g.y, attrs, facing: door.dir === 2 ? -1 : 1,
+                lift: p > 0 && p < 0.4 ? Math.sin((p / 0.4) * Math.PI) * this.S * 0.25 : 0,
+                mood: p > 0 && p < 1.2 ? 'happy' : null,
+                squash: p > 0 && p < 0.12 ? 0.2 : 0,
+                bob: walking ? Math.abs(Math.sin(place * TAU)) : 0,
+                walk: walking ? place * TAU * 2 : 0,
+            };
+        };
+        if (st.mode === 'edit' || !st.sim) return door.cats.map((c, i) => ({ key: i ? `door${di}-${i}` : `door${di}`, nth: i, d: make(c, i, i, false) }));
+        const mine = st.sim.cats.filter((c) => c.parent === null && c.moves[0]?.fx === door.ox && c.moves[0]?.fy === door.oy).sort((a, b) => a.t0 - b.t0);
+        const left = mine.filter((c) => c.t0 > st.runT);
+        const before = mine[mine.length - left.length - 1];
+        const late = before ? 1 - Math.max(0, Math.min(1, (st.runT - before.t0 - MOVE_UP[0]) / MOVE_UP[1])) : 0;
+        return left.map((c, i) => ({ key: `c${c.id}`, nth: i, d: make(c.moves[0].attrs, i + late, mine.length - left.length + i, late > 0 && late < 1) }));
     }
 
     // ------------------------------------------------------------------ 3D frame
@@ -476,26 +516,13 @@ export class BoardView {
         }
         const startArrows: { x: number; y: number; dir: Dir }[] = [];
         board.doors.forEach((door, di) => {
-            const first = st.sim && playing ? st.sim.cats.find((c) => c.parent === null && c.moves[0]?.fx === door.ox && c.moves[0]?.fy === door.oy && c.t0 > st.runT) : null;
-            const waiting = !playing ? door.cats[0] : first ? first.moves[0].attrs : null;
-            if (!waiting) return;
-            // later cats of a queue stay behind the door and pop out when it is their turn
-            if (first && !door.isPad && st.sim!.cats.some((c) => this.entersWith(c, first) && c.t0 < first.t0)) return;
-            const g = this.startSpot(door);
-            const poke = st.doorPoke[di] ?? 99;
-            const hop = poke < 0.4 ? Math.sin((poke / 0.4) * Math.PI) * S * 0.25 : 0;
-            const d: CatDraw = { ...this.baseDraw(di * 3.1), x: g.x, y: g.y, lift: hop, attrs: waiting, facing: door.dir === 2 ? -1 : 1, mood: poke < 1.2 ? 'happy' : null, squash: poke < 0.12 ? 0.2 : 0 };
-            push(d, first ? `c${first.id}` : `door${di}`);
+            for (const w of this.waiting(st, door, di)) push(w.d, w.key);
             if (!playing) {
                 const tile = door.isPad ? this.cellCenter(door.ox, door.oy) : this.cellCenter(door.x, door.y);
                 startArrows.push({ x: tile.x, y: tile.y, dir: door.dir });
-                const back = door.isPad ? 0 : DOORSTEP;
+                const back = door.isPad || door.cats.length > 1 ? 0 : DOORSTEP;
                 markers.push({ x: (door.isPad ? door.ox : door.x) - DX[door.dir] * back, y: (door.isPad ? door.oy : door.y) - DY[door.dir] * back, kind: 'start' });
             }
-            const queued = !playing ? door.cats.length : 0;
-            // the count sits beside the cat, off the arrow's path
-            const upDown = door.dir % 2 === 1;
-            if (queued > 1) this.label(`×${queued}`, g.x + S * (upDown ? 0.58 : 0.1), g.y - S * (upDown ? 0.15 : 0.72), '#6b3d1f', S * 0.3);
         });
 
         // destinations
@@ -757,18 +784,6 @@ export class BoardView {
         ctx.restore();
     }
 
-    private label(txt: string, x: number, y: number, color: string, size: number): void {
-        const ctx = this.ctx;
-        ctx.font = `900 ${size}px ui-rounded, "Arial Rounded MT Bold", sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = '#fff';
-        ctx.strokeText(txt, x, y);
-        ctx.fillStyle = color;
-        ctx.fillText(txt, x, y);
-    }
-
     private drawBoxBadge(x: number, y: number, got: number, total: number, wrong: boolean): void {
         const ctx = this.ctx;
         const S = this.S;
@@ -954,6 +969,7 @@ export class BoardView {
             case 'exit': {
                 base.breathe = false;
                 let p: { x: number; y: number; curve: boolean };
+                const door = this.three && i === 0 && tr.parent === null ? board.doors.find((d) => d.ox === m.fx && d.oy === m.fy) : undefined;
                 const fromCopy = (i === 0 && tr.parent !== null) || (prev?.kind === 'hold' && prev.inside === 'copycat');
                 if (next?.kind === 'hop') {
                     // Stop at the box's edge, then hop in.
@@ -961,14 +977,11 @@ export class BoardView {
                 } else if (fromCopy) {
                     // Carry on from where the split left this cat (no snap back to the middle).
                     p = { ...lerpP(this.ground(m.fx + DX[m.dir] * SPLIT, m.fy + DY[m.dir] * SPLIT), this.ground(m.tx, m.ty), u), curve: false };
-                } else if (this.three && i === 0 && !board.inside(m.fx, m.fy)) {
-                    // In through a door. The first cat already stands just inside: a little hop, then off
-                    // it goes. The rest of a queue pops out of the doorway.
-                    const queued = this.curSim?.cats.some((c) => this.entersWith(c, tr) && c.t0 < tr.t0);
-                    const back = queued ? 0.62 : DOORSTEP;
-                    p = { ...lerpP(this.ground(m.tx - DX[m.dir] * back, m.ty - DY[m.dir] * back), this.ground(m.tx, m.ty), queued ? u : u * u), curve: false };
-                    if (queued) base.scale = Math.min(1, 0.3 + u * 1.6);
-                    else base.lift = Math.sin(Math.min(1, u / 0.6) * Math.PI) * S * 0.14;
+                } else if (door && (!door.isPad || door.cats.length > 1)) {
+                    // Setting off. The cat whose turn it is already stands at the start: a little hop,
+                    // then off it goes.
+                    p = { ...lerpP(this.startSpot(door), this.ground(m.tx, m.ty), u * u), curve: false };
+                    base.lift = Math.sin(Math.min(1, u / 0.6) * Math.PI) * S * 0.14;
                 } else {
                     p = this.walkPoint(moves, i, t);
                 }

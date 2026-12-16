@@ -15,7 +15,7 @@ import type { HintRecord } from './hints';
 const KEY = 'purrcel-post-3d.v2';
 const OLD_KEY = 'purrcel-post.v2';
 /** Old 2D level -> adventure level, for levels that came over with the same puzzle. */
-const OLD_TO_NEW: Record<number, number> = { 1: 1, 6: 3, 2: 7, 3: levelIn('garden', 1), 11: levelIn('garden', 5), 4: levelIn('bedtime', 1), 10: levelIn('bedtime', 5) };
+const OLD_TO_NEW: Record<number, number> = { 1: 1, 6: 3, 2: 7, 3: levelIn('garden', 1), 11: levelIn('garden', 6), 4: levelIn('bedtime', 1), 10: levelIn('bedtime', 6) };
 /**
  * Save version. 3: the levels were re-ordered to teach one machine at a time. Players keep the
  * level numbers they had finished (nobody loses a world they opened), but hints already used were
@@ -25,10 +25,21 @@ const OLD_TO_NEW: Record<number, number> = { 1: 1, 6: 3, 2: 7, 3: levelIn('garde
  * levels still to play.
  * 5: the garden world came in after World 1. Same rules: levels move with their world, open worlds
  * stay open.
+ * 6: some lessons changed places inside their world (SWAPS), so that a world never goes back to
+ * levels without its newest machine. A finished puzzle stays finished, wherever it is now.
  */
-const VERSION = 5;
+const VERSION = 6;
+/** Version 6: the levels of a world that moved, old place -> new place. */
+const SWAPS: Partial<Record<WorldId, Record<number, number>>> = {
+    workshop: { 13: 14, 14: 13 },
+    garden: { 5: 6, 6: 7, 7: 8, 8: 9, 9: 5 },
+    bedtime: { 5: 6, 6: 7, 7: 8, 8: 9, 9: 5 },
+    space: { 3: 4, 4: 5, 5: 6, 6: 7, 7: 8, 8: 9, 9: 3 },
+    medieval: { 9: 10, 10: 9 },
+};
 /** The worlds, in order, and their sizes when a save of an older version was made. */
 function oldWorlds(v: number): [WorldId, number][] {
+    if (v >= 5) return WORLDS.map((w) => [w.id, WORLD_SIZE[w.id]]);
     const [first, second] = v < 4 ? [10, 15] : [15, 20];
     return [['workshop', first], ['bedtime', second], ['space', 25], ['gothic', 30], ['robots', 40], ['medieval', 50]];
 }
@@ -36,7 +47,7 @@ function oldWorlds(v: number): [WorldId, number][] {
 function movedLevel(n: number, v: number): number {
     let start = 1;
     for (const [id, size] of oldWorlds(v)) {
-        if (n < start + size) return levelIn(id, n - start + 1);
+        if (n < start + size) return levelIn(id, SWAPS[id]?.[n - start + 1] ?? n - start + 1);
         start += size;
     }
     return n;
@@ -61,6 +72,11 @@ export class Progress {
     last = 1;
     /** Hints used per level (by level id), kept until the level is solved, so leaving never refills them. */
     private hints: Record<number, HintRecord> = {};
+    /** Has petted a cat on the win screen: no need to say it can be done. */
+    petted = false;
+    /** Has had the guided first level (or skipped it), and knows about the bulb. */
+    toured = false;
+    bulbKnown = false;
     unlockAll = new URLSearchParams(location.search).has('all');
 
     constructor() {
@@ -71,7 +87,7 @@ export class Progress {
         try {
             const raw = localStorage.getItem(KEY);
             if (raw) {
-                const d = JSON.parse(raw) as { v?: number; done?: number[]; settings?: Partial<Settings>; revealed?: WorldId[]; last?: number; kept?: WorldId[]; hints?: Record<number, HintRecord> };
+                const d = JSON.parse(raw) as { v?: number; done?: number[]; settings?: Partial<Settings>; revealed?: WorldId[]; last?: number; kept?: WorldId[]; hints?: Record<number, HintRecord>; petted?: boolean; toured?: boolean; bulbKnown?: boolean };
                 const v = d.v ?? 0;
                 const old = v < VERSION;
                 const moved = (n: number) => (old ? movedLevel(n, v) : n);
@@ -79,12 +95,15 @@ export class Progress {
                 for (const w of d.kept ?? []) this.kept.add(w);
                 if (old) this.keepWorlds(new Set(d.done ?? []), v);
                 // no closed garden in the middle of worlds that are already open
-                if (old && this.kept.size) this.kept.add('garden');
+                if (v < 5 && this.kept.size) this.kept.add('garden');
                 Object.assign(this.settings, d.settings ?? {});
                 for (const w of d.revealed ?? []) this.revealed.add(w);
                 this.last = moved(d.last ?? 1);
                 // about to start the night world: the garden comes first now
-                if (old && this.last === levelIn('bedtime', 1) && !this.done.has(this.last)) this.last = levelIn('garden', 1);
+                if (v < 5 && this.last === levelIn('bedtime', 1) && !this.done.has(this.last)) this.last = levelIn('garden', 1);
+                this.petted = !!d.petted;
+                this.toured = d.toured ?? this.done.size > 0;
+                this.bulbKnown = d.bulbKnown ?? this.done.size > 3;
                 this.hints = old ? {} : d.hints ?? {};
                 return;
             }
@@ -113,7 +132,7 @@ export class Progress {
 
     save(): void {
         try {
-            localStorage.setItem(KEY, JSON.stringify({ v: VERSION, done: [...this.done], settings: this.settings, revealed: [...this.revealed], last: this.last, kept: [...this.kept], hints: this.hints }));
+            localStorage.setItem(KEY, JSON.stringify({ v: VERSION, done: [...this.done], settings: this.settings, revealed: [...this.revealed], last: this.last, kept: [...this.kept], hints: this.hints, petted: this.petted, toured: this.toured, bulbKnown: this.bulbKnown }));
         } catch {
             /* ignore */
         }
@@ -125,6 +144,8 @@ export class Progress {
         this.last = 1;
         this.kept.clear();
         this.hints = {};
+        this.toured = false;
+        this.bulbKnown = false;
         this.save();
     }
 
