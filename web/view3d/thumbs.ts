@@ -194,10 +194,10 @@ export class Thumbs {
         return c;
     }
 
-    /** A machine icon at the game's camera angle. */
-    machine(m: MachineThumb, world: WorldDef, accent: string): HTMLCanvasElement | null {
+    /** A machine icon at the game's camera angle; `tiny`: seen more from the front, for a clear shape at letter size. */
+    machine(m: MachineThumb, world: WorldDef, accent: string, tiny = false): HTMLCanvasElement | null {
         if (!isSettled('workshop-kit') && !model('workshop-kit')) return null;
-        const key = `m|${world.id}|${m.type}|${m.dir}|${m.color ?? ''}|${m.form ?? ''}|${m.pair ?? ''}|${this.generation}`;
+        const key = `m|${world.id}|${m.type}|${m.dir}|${m.color ?? ''}|${m.form ?? ''}|${m.pair ?? ''}|${tiny}|${this.generation}`;
         const hit = this.cache.get(key);
         if (hit) return hit;
         let obj = this.machines.get(`${world.id}|${m.type}`);
@@ -207,7 +207,7 @@ export class Thumbs {
         }
         obj.update({ type: m.type, dir: m.dir, color: m.color, form: m.form, pair: m.pair ?? 0, busy: null }, 1.2, 0.016, accent);
         // a slight three-quarter angle shows the machine's shape (the Slide's steps and chute) better
-        const c = this.shootFit(obj.root, 44, 0.42);
+        const c = tiny ? this.shootFit(obj.root, 22, 0.5) : this.shootFit(obj.root, 44, 0.42);
         this.cache.set(key, c);
         return c;
     }

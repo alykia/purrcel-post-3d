@@ -1105,6 +1105,14 @@ body:not([data-screen='game']) #app {
     -webkit-text-stroke: 0.6px #fff;
 }
 
+/* wants a fluffy cat: the Fluffifier, beside the letter */
+.wishCats .fluffMark {
+    position: static;
+    flex: none;
+    margin: -4px 0;
+    filter: drop-shadow(0 1px 1px rgba(20, 5, 20, 0.6));
+}
+
 .wishCats b small {
     font-size: 0.66em;
     color: #ffd65a;

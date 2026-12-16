@@ -138,7 +138,7 @@ A level is solved when every box got exactly what it asked for and no cat went i
   looks for a way to finish the player's own build before using the reference solution. Used hints are
   saved, and come back only when the level is solved. `web/screens.ts` main menu, world map, level grids,
   pause, settings, credits, a new world's arrival. The map's "Coming soon" islands: `COMING_SOON` in
-  `scripts/DATA_Worlds.ts` (add a finished world to `WORLDS`, then lower it by one). `web/wishes.ts` the goal bubbles: their shape, and
+  `scripts/DATA_Worlds.ts` (add a finished world to `WORLDS`, then lower it by one). `web/wishes.ts` the goal bubbles (a tiny Fluffifier beside the letter means a fluffy cat): their shape, and
   where they go (above their spot, tail in its middle; below or to the side only to keep something in sight). `web/progress.ts` saves (and migration from the 2D prototype).
 - `web/view3d/`: `scene.ts` the 3D board, `catRig.ts` the mochi cat (moods, poses, accessories),
   `fur.ts` the fluffy coat,

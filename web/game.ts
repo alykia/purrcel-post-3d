@@ -451,10 +451,15 @@ export class Game {
             el.style.setProperty('--bar', `${bar}px`);
             const row = document.createElement('div');
             row.className = 'wishCats';
-            b.wants.forEach((w) => {
+            b.wants.forEach((w, i) => {
                 const fig = this.peeker({ color: w.color, size: w.size, fluffy: w.fluffy, form: w.form, gear: w.gear }, body, bar);
                 const label = document.createElement('b');
                 label.innerHTML = w.size[0].toUpperCase() + (w.count > 1 ? `<small>×${w.count}</small>` : '');
+                if (w.fluffy) {
+                    label.appendChild(this.fluffMark(w.size, bar, b.wants.length > 1 ? 0 : parseFloat(fig.style.width)));
+                    // the small cat's column is narrow: the letters after it move over a little
+                    if (i > 0) label.style.translate = `${Math.round(bar * 0.17)}px`;
+                }
                 fig.appendChild(label);
                 if (w.count > 1) fig.style.minWidth = `${Math.round(bar * 1.75)}px`;
                 row.appendChild(fig);
@@ -473,6 +478,16 @@ export class Game {
             this.wishes.push({ box: b.id, el, bar, w, h });
         }
         return this.placeWishBubbles();
+    }
+
+    /** "Make this one fluffy": a tiny Fluffifier beside the size letter, fitted to the room the plate has. */
+    private fluffMark(size: CatAttrs['size'], bar: number, room: number): HTMLCanvasElement {
+        const c = document.createElement('canvas');
+        c.className = 'fluffMark';
+        const letter = bar * { small: 0.56, medium: 0.8, large: 0.5 }[size];
+        const px = Math.round(Math.max(bar * 0.86, Math.min(bar * 1.12, room - letter - 4)));
+        this.paintMachineIcon(c, { type: 'fluff', dir: 0 }, px, true);
+        return c;
     }
 
     /** A tile's rectangle in board-area coordinates. */
@@ -608,13 +623,13 @@ export class Game {
         this.paintBox();
     }
 
-    private paintMachineIcon(c: HTMLCanvasElement, piece: Piece, px: number): void {
+    private paintMachineIcon(c: HTMLCanvasElement, piece: Piece, px: number, tiny = false): void {
         const dpr = Math.min(3, window.devicePixelRatio || 1);
         c.width = Math.round(px * dpr);
         c.height = Math.round(px * dpr);
         c.style.width = `${px}px`;
         c.style.height = `${px}px`;
-        const shot = this.thumbs?.machine(piece, this.world, this.world.theme.accent);
+        const shot = this.thumbs?.machine(piece, this.world, this.world.theme.accent, tiny);
         if (shot) {
             blit(c, shot, px);
             return;
