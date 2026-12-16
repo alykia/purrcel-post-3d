@@ -18,6 +18,7 @@ export type ScreenId = 'menu' | 'map' | 'world' | 'arrive' | 'credits' | 'game';
 /** The credits, line by line; a cat under balloons sails by between some of them. */
 const CREDITS: ([small: string, big: string] | 'cat')[] = [
     ['a cat parcel adventure', 'Purrcel Post'],
+    ['Creator', 'Constance B. (Alykia)'],
     'cat',
     ['Game design & direction', 'The Purrcel Post team'],
     ['Code', 'Claude (Anthropic)'],
