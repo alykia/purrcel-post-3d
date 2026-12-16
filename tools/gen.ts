@@ -74,7 +74,7 @@ console.log('\nRejected candidates by reason:');
 for (const [k, v] of Object.entries(rejects).sort((a, b) => b[1] - a[1]).slice(0, 14)) console.log(`  ${String(v).padStart(6)}  ${k}`);
 for (const lv of shown) {
     console.log(`\n#${lv.id} "${lv.name}" [${lv.template}, ${lv.difficulty}] hint: ${lv.hint}`);
-    for (const d of lv.doors) console.log(`  ${d.pad ? `pad ${d.pad.x},${d.pad.y} dir ${d.dir}` : `door ${d.side} ${d.at}`}: ${d.cats.map(describeCat).join(", ")}`);
+    for (const d of lv.doors) console.log(`  ${d.pad ? `pad ${d.pad.x},${d.pad.y} dir ${d.dir}` : `door ${d.side} ${d.at}`}: ${d.cats.map((c) => describeCat(c)).join(", ")}`);
     for (const b of lv.boxes) console.log(`  box ${b.id}: ${b.wants.map((w) => `${w.count}x ${describeCat(w)}`).join(', ')}`);
     console.log(`  tray: ${lv.tray.map((t) => `${t.type}x${t.count}`).join(' ')}`);
     console.log(`  ref: ${lv.solution.map((p) => `${p.type}@${p.x},${p.y}d${p.dir}${p.color ? ':' + p.color : ''}`).join(' ')}`);

@@ -14,6 +14,7 @@ export type NameEntry = string | [string, Tag];
 
 export const WORLD_NAMES: Record<WorldId, NameEntry[]> = {
     workshop: [],
+    garden: [],
     bedtime: [
         ['The Big Sleep', 'finale'],
         ['Midnight Express', 'boss'],
@@ -231,7 +232,7 @@ export const WORLD_NAMES: Record<WorldId, NameEntry[]> = {
     ],
 };
 
-/** Extra one-line hints by template, on top of TEMPLATE_HINTS, so 180 levels do not repeat a handful. */
+/** Extra one-line hints by template, on top of TEMPLATE_HINTS, so 195 levels do not repeat a handful. */
 export const EXTRA_HINTS: Partial<Record<TemplateId, string[]>> = {
     directional: ['Which way to the door?', 'Trace the route with your finger first.', 'A straight line is overrated.'],
     obstacle: ['There is a gap. There is always a gap.', 'Work backwards from the box.', 'Mind the corners.'],

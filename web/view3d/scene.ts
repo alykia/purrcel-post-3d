@@ -120,6 +120,8 @@ export class View3D {
     private alarm = 0;
     private alarmAt = 0;
     private motes: THREE.Points | null = null;
+    /** The garden's butterflies: each wanders around its own spot on the hedge. */
+    private butterflies: { o: THREE.Object3D; wings: [THREE.Object3D | null, THREE.Object3D | null]; x: number; z: number; seed: number }[] = [];
     private dirty = true;
     private ready = false;
     private shake = 0;
@@ -340,6 +342,7 @@ export class View3D {
                 for (let x = 0; x < b.w; x++) {
                     const p = this.tileToWorld(x, y);
                     const o = kitTile.clone(true);
+                    tint(o, 'grass_lawn', (x + y) % 2 ? T.tileAlt : T.tile); // the garden's two greens
                     o.position.set(p.x, 0, p.z);
                     o.scale.set(this.tileW, 1, this.tileD);
                     o.traverse((n) => {
@@ -387,6 +390,7 @@ export class View3D {
                 } else if (t === 'puddle') {
                     const o = fromKit('puddle') ?? standInPuddle(w, this.tileD);
                     o.position.set(p.x, 0, p.z);
+                    if (w.id === 'garden') o.rotation.y = ((x * 3 + y * 5 + ((x * y) % 3)) % 4) * (Math.PI / 2); // no two lily pads alike
                     this.static3d.add(onPass(o, PASS_BOARD));
                     o.traverse((m) => {
                         if ((m as THREE.Mesh).isMesh && m.userData.ripple) this.puddles.push(m as THREE.Mesh);
@@ -438,6 +442,25 @@ export class View3D {
         for (const g of [model(`${w.id}-kit`)]) for (const o of g?.scene.children ?? []) if (o.name.startsWith('prop_')) propNames.push(o.name);
         if (!propNames.length && w.id === 'workshop') for (const o of model('workshop-kit')?.scene.children ?? []) if (o.name.startsWith('prop_')) propNames.push(o.name);
         dressWorld(this.static3d, w, W, D, fromKit, propNames);
+
+        // butterflies around the edges, never over the middle of the board
+        this.butterflies = [];
+        const own = model(`${w.id}-kit`);
+        const spots: [number, number, string][] = [
+            [-W / 2 + 0.2, -D / 2 - 0.5, '#ffd23f'],
+            [W / 2 - 0.5, -D / 2 - 0.8, '#ff9cc2'],
+            [W / 2 + 0.35, -D * 0.12, '#ffffff'],
+            [-W / 2 - 0.4, D * 0.2, '#ff9cc2'],
+            [W * 0.2, D / 2 + 0.65, '#ffd23f'],
+        ];
+        spots.forEach(([x, z, color], i) => {
+            const o = (own ? namedRoot(own, 'butterfly') : null)?.clone(true);
+            if (!o) return;
+            tint(o, 'tint_wing', color);
+            o.scale.setScalar(0.85);
+            this.static3d.add(onPass(o, PASS_TOP));
+            this.butterflies.push({ o, wings: [o.getObjectByName('wing_L') ?? null, o.getObjectByName('wing_R') ?? null], x, z, seed: i * 2.4 });
+        });
 
         // floating motes / stars
         const N = 70;
@@ -558,6 +581,18 @@ export class View3D {
         const { time, dt } = f;
         // grid
         if (this.gridMesh) (this.gridMesh.material as THREE.MeshBasicMaterial).opacity = Math.min(1, f.grid * 0.42);
+        for (const f of this.butterflies) {
+            const t = time * 0.55 + f.seed * 3;
+            const at = (u: number) => ({ x: f.x + Math.sin(u) * 0.34 + Math.sin(u * 0.43 + f.seed) * 0.2, z: f.z + Math.cos(u * 0.8) * 0.3 });
+            const p = at(t);
+            const q = at(t + 0.08);
+            f.o.position.set(p.x, 0.62 + Math.sin(t * 2.3) * 0.14, p.z);
+            f.o.rotation.y = -Math.atan2(q.z - p.z, q.x - p.x);
+            // flap, flap, glide
+            const flap = Math.sin(time * 17 + f.seed) * (0.35 + 0.4 * Math.max(0, Math.sin(t * 1.7))) + 0.35;
+            if (f.wings[0]) f.wings[0].rotation.x = flap;
+            if (f.wings[1]) f.wings[1].rotation.x = -flap;
+        }
         // motes drift
         if (this.motes) {
             this.motes.rotation.y = Math.sin(time * 0.05) * 0.05;
@@ -792,6 +827,8 @@ export function destSeat(kind: DestKind): number {
     switch (kind) {
         case 'box':
             return 0.02;
+        case 'basket':
+            return 0.05;
         case 'bed':
             return 0.06;
         case 'ufo':
@@ -938,7 +975,7 @@ export function standInCrate(w: WorldDef, seed: number): THREE.Object3D {
 }
 
 export function standInPuddle(w: WorldDef, d: number): THREE.Object3D {
-    const color = { workshop: '#7cc8ff', bedtime: '#9c8cff', space: '#6ff0c8', gothic: '#6a2d6e', robots: '#4a4a5c', medieval: '#6fb6e8' }[w.id];
+    const color = { workshop: '#7cc8ff', garden: '#5fc3ee', bedtime: '#9c8cff', space: '#6ff0c8', gothic: '#6a2d6e', robots: '#4a4a5c', medieval: '#6fb6e8' }[w.id];
     const g = new THREE.Group();
     const p = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.44, 0.04, 36), new THREE.MeshStandardMaterial({ color, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.88 }));
     p.scale.z = Math.min(1.1, d);
@@ -1014,6 +1051,18 @@ export function standInDest(kind: DestKind, tag: string): THREE.Object3D {
             const label = new THREE.Mesh(new RoundedBoxGeometry(0.3, 0.12, 0.02, 2, 0.01), tagMat);
             label.position.set(0, 0.12, 0.37);
             front.add(label);
+            break;
+        }
+        case 'basket': {
+            const base = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.34, 0.26, 32, 1, true), softMat('#d9a45a', 0.8).clone());
+            (base.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+            base.position.y = 0.13;
+            const floor = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.03, 32), softMat('#b9823f', 0.85));
+            floor.position.y = 0.02;
+            const rim = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.04, 10, 36), tagMat);
+            rim.rotation.x = Math.PI / 2;
+            rim.position.y = 0.27;
+            g.add(base, floor, rim);
             break;
         }
         case 'bed': {
@@ -1128,9 +1177,11 @@ function dressWorld(root: THREE.Group, w: WorldDef, W: number, D: number, fromKi
         [W / 2 + 1.2, D / 2 - 0.6, 5, -0.3],
         [0, -D / 2 - 2.6, 6, 0],
     ];
-    const big = kitProps.filter((n) => /pegboard|shelf|workbench|wall|window|bookcase|console|banner/.test(n));
+    const big = kitProps.filter((n) => /tree|flowerbed|pegboard|shelf|workbench|wall|window|bookcase|console|banner/.test(n));
+    big.sort((a, b) => Number(b.includes('tree')) - Number(a.includes('tree'))); // the tree gets the roomy corner
     const small = kitProps.filter((n) => !big.includes(n));
     for (const [x, z, i, rot] of spots) {
+        if (i === 6 && w.id === 'garden') continue; // one chunky tree is enough, and the title sits there
         const name = i < 2 || i === 6 ? (big[i % Math.max(1, big.length)] ?? small[i % Math.max(1, small.length)]) : (small[i % Math.max(1, small.length)] ?? big[i % Math.max(1, big.length)]);
         const o = (name ? fromKit(name) : null) ?? standInProp(w, i);
         o.position.set(x, -0.3, z);

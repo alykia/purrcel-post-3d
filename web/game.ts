@@ -5,7 +5,7 @@
 import { CatAttrs, CatColor, COLOR_LABEL, describeCat, SIZES } from '../scripts/DATA_Cats';
 import { COMPONENTS, ComponentType, isConfigurable, Placement, TIMING } from '../scripts/DATA_Components';
 import { LevelDef, TrayItem } from '../scripts/DATA_Levels';
-import { CAMPAIGN_SIZE, WORLD_LEVELS, WORLD_START } from '../scripts/DATA_WorldLevels';
+import { CAMPAIGN_SIZE, SIZES_FROM, WORLD_LEVELS, WORLD_START } from '../scripts/DATA_WorldLevels';
 import { machineName, WorldDef, WORLDS } from '../scripts/DATA_Worlds';
 import { View3D } from './view3d/scene';
 import { loadModel, onModelLoaded } from './view3d/assets';
@@ -63,7 +63,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 export class Game {
     private sfx = new Sfx();
     private view: BoardView;
-    /** Current level number (1-180, counted across the worlds). */
+    /** Current level number (1-195, counted across the worlds). */
     private levelNo = 1;
     readonly prog = new Progress();
     private world: WorldDef = WORLDS[0];
@@ -353,15 +353,22 @@ export class Game {
     /** Cats are drawn at their real proportions: size is half of what an order is about. */
     private static readonly CAT_PX = { small: 0.74, medium: 1, large: 1.26 };
 
+    /** S / M / L mean nothing until a machine that changes sizes has turned up. */
+    private showsSizes(): boolean {
+        return this.level.id >= SIZES_FROM;
+    }
+
     private catFigure(c: CatAttrs, px: number, mood: Mood | null): HTMLElement {
         const fig = document.createElement('figure');
         fig.appendChild(this.catIcon(c, Math.round(px * Game.CAT_PX[c.size]), mood));
         fig.setAttribute('role', 'img');
-        fig.setAttribute('aria-label', describeCat(c));
-        const s = document.createElement('i');
-        s.className = 'sizeTag';
-        s.textContent = c.size[0].toUpperCase();
-        fig.appendChild(s);
+        fig.setAttribute('aria-label', describeCat(c, this.showsSizes()));
+        if (this.showsSizes()) {
+            const s = document.createElement('i');
+            s.className = 'sizeTag';
+            s.textContent = c.size[0].toUpperCase();
+            fig.appendChild(s);
+        }
         return fig;
     }
 
@@ -449,18 +456,21 @@ export class Game {
             el.dataset.box = b.id;
             el.style.setProperty('--c', BOX_TAG_COLORS[b.index % BOX_TAG_COLORS.length]);
             const body = Math.max(26, Math.min(38, this.view.S * 0.56)) * (b.wants.length > 2 ? 0.84 : b.wants.length > 1 ? 0.92 : 1);
-            const bar = Math.round(Math.max(17, body * 0.56));
+            const sizes = this.showsSizes();
+            // nothing to write on the plate: just a slim ledge for the paws
+            const blank = !sizes && b.wants.every((w) => w.count === 1 && !w.fluffy);
+            const bar = Math.round(Math.max(17, body * 0.56) * (blank ? 0.6 : 1));
             el.style.setProperty('--bar', `${bar}px`);
             const row = document.createElement('div');
             row.className = 'wishCats';
             b.wants.forEach((w, i) => {
                 const fig = this.peeker({ color: w.color, size: w.size, fluffy: w.fluffy, form: w.form, gear: w.gear }, body, bar);
                 const label = document.createElement('b');
-                label.innerHTML = w.size[0].toUpperCase() + (w.count > 1 ? `<small>×${w.count}</small>` : '');
+                label.innerHTML = (sizes ? w.size[0].toUpperCase() : '') + (w.count > 1 ? `<small>×${w.count}</small>` : '');
                 if (w.fluffy) {
-                    label.appendChild(this.fluffMark(w.size, bar, b.wants.length > 1 ? 0 : parseFloat(fig.style.width)));
+                    label.appendChild(this.fluffMark(sizes ? w.size : null, bar, b.wants.length > 1 ? 0 : parseFloat(fig.style.width)));
                     // the small cat's column is narrow: the letters after it move over a little
-                    if (i > 0) label.style.translate = `${Math.round(bar * 0.17)}px`;
+                    if (sizes && i > 0) label.style.translate = `${Math.round(bar * 0.17)}px`;
                 }
                 fig.appendChild(label);
                 if (w.count > 1) fig.style.minWidth = `${Math.round(bar * 1.75)}px`;
@@ -471,7 +481,7 @@ export class Game {
             tag.textContent = b.id;
             el.append(row, tag);
             el.setAttribute('role', 'img');
-            el.setAttribute('aria-label', `${this.world.destName} ${b.id} wants ${b.wants.map((w) => `${w.count} ${describeCat(w)}`).join(', ')}`);
+            el.setAttribute('aria-label', `${this.world.destName} ${b.id} wants ${b.wants.map((w) => `${w.count} ${describeCat(w, sizes)}`).join(', ')}`);
             layer.appendChild(el);
             const w = Math.max(Math.round(bar * 1.8), Math.round(row.offsetWidth + 8));
             const h = Math.round(row.offsetHeight);
@@ -483,10 +493,10 @@ export class Game {
     }
 
     /** "Make this one fluffy": a tiny Fluffifier beside the size letter, fitted to the room the plate has. */
-    private fluffMark(size: CatAttrs['size'], bar: number, room: number): HTMLCanvasElement {
+    private fluffMark(size: CatAttrs['size'] | null, bar: number, room: number): HTMLCanvasElement {
         const c = document.createElement('canvas');
         c.className = 'fluffMark';
-        const letter = bar * { small: 0.56, medium: 0.8, large: 0.5 }[size];
+        const letter = size ? bar * { small: 0.56, medium: 0.8, large: 0.5 }[size] : 0;
         const px = Math.round(Math.max(bar * 0.86, Math.min(bar * 1.12, room - letter - 4)));
         this.paintMachineIcon(c, { type: 'fluff', dir: 0 }, px, true);
         return c;
@@ -1615,7 +1625,7 @@ export class Game {
                 this.sfx.home(this.world.dest);
                 this.buzz(12);
                 v.fx.hearts(c.x, c.y - S * 0.6, S, 3);
-                const cheer: Record<string, string> = { box: '✓', bed: 'zzz', ufo: 'beep!', coffin: 'bleh!', charger: '100%', cushion: 'huzzah!' };
+                const cheer: Record<string, string> = { box: '✓', basket: 'yum!', bed: 'zzz', ufo: 'beep!', coffin: 'bleh!', charger: '100%', cushion: 'huzzah!' };
                 v.fx.text(c.x, c.y - S * 0.9, cheer[this.world.dest] ?? '✓', '#2fae5c', S, true);
                 setTimeout(() => this.sfx.mrrp(sizeIdx), 120);
                 if (this.world.dest === 'bed') setTimeout(() => this.sfx.purr(), 420);
@@ -1950,6 +1960,10 @@ const SPELL_FACE: Record<CatForm, string> = { vampire: '🦇', ghost: '👻', sk
 
 /** Win card lines in each world's voice (the Workshop uses the classic parcel lines). */
 export const WIN_LINES: Partial<Record<string, [string[], string[]]>> = {
+    basket: [
+        ['Picnic time!', 'Delivered fresh!', 'A lovely day out!', 'Basket case closed!'],
+        ['Please do not eat the parcel.', 'Grass-stained and very happy.', 'The butterflies are impressed.'],
+    ],
     bed: [
         ['Sweet dreams!', 'Tucked in!', 'Nap delivered!', 'Lights out!'],
         ['Purring at a very low volume.', 'Do not disturb. Seriously.', 'Zero cats are awake. Success.'],
@@ -1973,4 +1987,4 @@ export const WIN_LINES: Partial<Record<string, [string[], string[]]>> = {
 };
 
 /** World kits that exist in public/models (add a world here when its Astra kit lands). */
-const KITS_READY = ['bedtime', 'space', 'gothic', 'robots', 'medieval'];
+const KITS_READY = ['garden', 'bedtime', 'space', 'gothic', 'robots', 'medieval'];

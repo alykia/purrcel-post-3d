@@ -1,8 +1,8 @@
 /**
  * DATA_WorldLevels
  * ----------------
- * The adventure's 180 levels, world by world (15 + 20 + 25 + 30 + 40 + 50). Levels are numbered
- * 1-180 across the whole adventure (World 2 starts at 16, World 3 at 36, ...).
+ * The adventure's 195 levels, world by world (WORLD_SIZE in DATA_Worlds.ts). Levels are numbered
+ * 1-195 across the whole adventure; levelIn('space', 3) is the third space level's number.
  *
  * Each world opens with its lessons (DATA_Lessons.ts): every machine alone, then two of it, then
  * together with the ones before. The very first level of most machines is hand-made here; the
@@ -20,19 +20,9 @@ import { HAND_LEVELS as OLD } from './DATA_Campaign';
 import { cat, D, L, LevelDef, R, U, W } from './DATA_Levels';
 import { LESSON_BY_ID } from './DATA_Lessons';
 import { WORLD_GEN } from './DATA_WorldGen';
-import { WorldId, WORLDS } from './DATA_Worlds';
+import { levelIn as at, WORLD_SIZE, WORLD_START, WorldId, WORLDS } from './DATA_Worlds';
 
-/** First level number of each world. */
-export const WORLD_SIZE: Record<WorldId, number> = { workshop: 15, bedtime: 20, space: 25, gothic: 30, robots: 40, medieval: 50 };
-export const WORLD_START = (() => {
-    const out = {} as Record<WorldId, number>;
-    let n = 1;
-    for (const w of WORLDS) {
-        out[w.id] = n;
-        n += WORLD_SIZE[w.id];
-    }
-    return out;
-})();
+export { WORLD_SIZE, WORLD_START };
 /** Levels in the whole adventure. */
 export const CAMPAIGN_SIZE = WORLDS.reduce((n, w) => n + WORLD_SIZE[w.id], 0);
 
@@ -48,11 +38,11 @@ function reuse(oldId: number, id: number, patch: Partial<LevelDef> = {}): LevelD
 /** Hand-made and reused levels, by number. Missing numbers come from DATA_WorldGen.ts. */
 export const WORLD_HAND: LevelDef[] = [
     // ------------------------------------------------------------ World 1: The Cat Workshop
-    reuse(1, 1),
-    reuse(3, 3),
-    reuse(2, 7),
+    reuse(1, at('workshop', 1)),
+    reuse(6, at('workshop', 3)),
+    reuse(2, at('workshop', 7)),
     {
-        id: 8,
+        id: at('workshop', 8),
         name: '',
         hint: '',
         difficulty: 'easy',
@@ -74,7 +64,169 @@ export const WORLD_HAND: LevelDef[] = [
         ],
     },
     {
-        id: 11,
+        id: at('workshop', 11),
+        name: '',
+        hint: '',
+        difficulty: 'easy',
+        layout: [
+            '. . A . . .', //
+            '. . . . . #',
+            '. . . . . .',
+            '. . . . . .',
+            '~ ~ ~ ~ ~ ~',
+            '~ ~ ~ ~ ~ ~',
+            '. . . . . B',
+        ],
+        doors: [{ side: 'left', at: 2, cats: [cat('white', 'medium'), cat('grey', 'medium'), cat('black', 'medium')] }],
+        boxes: [
+            { id: 'A', wants: [W('white', 'medium'), W('grey', 'medium'), W('black', 'medium')] },
+            { id: 'B', wants: [W('white', 'medium'), W('grey', 'medium'), W('black', 'medium')] },
+        ],
+        tray: [
+            { type: 'redirector', count: 1, dir: D },
+            { type: 'launcher', count: 1, dir: D },
+            { type: 'copycat', count: 1, dir: R },
+        ],
+        solution: [
+            { type: 'copycat', x: 2, y: 2, dir: D },
+            { type: 'launcher', x: 2, y: 3, dir: D },
+            { type: 'redirector', x: 2, y: 6, dir: R },
+        ],
+    },
+    {
+        id: at('workshop', 12),
+        name: '',
+        hint: '',
+        difficulty: 'easy',
+        layout: [
+            '. . . . # .', //
+            '# . . . . .',
+            '. . . . . .',
+            '. . . . . .',
+            '~ ~ ~ ~ ~ ~',
+            '~ ~ ~ ~ ~ ~',
+            '. . . . . .',
+            '. . A . . .',
+        ],
+        doors: [
+            { side: 'left', at: 0, cats: [cat('white', 'medium')] },
+            { side: 'right', at: 2, cats: [cat('grey', 'medium')] },
+        ],
+        boxes: [{ id: 'A', wants: [W('white', 'medium'), W('grey', 'medium')] }],
+        tray: [
+            { type: 'redirector', count: 2, dir: R },
+            { type: 'launcher', count: 1, dir: R },
+        ],
+        solution: [
+            { type: 'redirector', x: 2, y: 0, dir: D },
+            { type: 'redirector', x: 2, y: 2, dir: D },
+            { type: 'launcher', x: 2, y: 3, dir: D },
+        ],
+    },
+    {
+        id: at('workshop', 13),
+        name: '',
+        hint: '',
+        difficulty: 'easy',
+        layout: [
+            '. . . . . .', //
+            'A . . ~ . .',
+            '. . . ~ . .',
+            '. ~ ~ # . B',
+            '~ ~ . # . #',
+            '. . . # . .',
+            '. . . # . .',
+        ],
+        doors: [{ side: 'left', at: 5, cats: [cat('orange', 'medium')] }],
+        boxes: [
+            { id: 'A', wants: [W('orange', 'medium')] },
+            { id: 'B', wants: [W('orange', 'medium')] },
+        ],
+        tray: [
+            { type: 'redirector', count: 1, dir: R },
+            { type: 'launcher', count: 2, dir: R },
+            { type: 'copycat', count: 1, dir: D },
+        ],
+        solution: [
+            { type: 'launcher', x: 1, y: 5, dir: U },
+            { type: 'copycat', x: 1, y: 1, dir: R },
+            { type: 'launcher', x: 2, y: 1, dir: R },
+            { type: 'redirector', x: 5, y: 1, dir: D },
+        ],
+    },
+    {
+        id: at('workshop', 14),
+        name: '',
+        hint: '',
+        difficulty: 'easy',
+        layout: [
+            '. . A . . .', //
+            '~ ~ ~ ~ ~ ~',
+            '~ ~ ~ ~ ~ ~',
+            '. . . . . .',
+            '. . . . . .',
+            '. . . . . .',
+            '. . . # . .',
+            '. . . . . B',
+        ],
+        doors: [
+            { side: 'left', at: 4, cats: [cat('orange', 'medium')] },
+            { side: 'right', at: 4, cats: [cat('black', 'medium')] },
+        ],
+        boxes: [
+            { id: 'A', wants: [W('orange', 'medium'), W('black', 'medium')] },
+            { id: 'B', wants: [W('orange', 'medium'), W('black', 'medium')] },
+        ],
+        tray: [
+            { type: 'redirector', count: 1, dir: D },
+            { type: 'launcher', count: 1, dir: R },
+            { type: 'copycat', count: 1, dir: R },
+        ],
+        solution: [
+            { type: 'copycat', x: 2, y: 4, dir: D },
+            { type: 'launcher', x: 2, y: 3, dir: U },
+            { type: 'redirector', x: 2, y: 7, dir: R },
+        ],
+    },
+    {
+        id: at('workshop', 15),
+        name: '',
+        hint: '',
+        difficulty: 'easy',
+        layout: [
+            '. . . . . A', //
+            '. . . . . .',
+            '. . . # . .',
+            '. . # . . .',
+            '~ ~ ~ ~ . C',
+            '~ ~ ~ ~ . .',
+            'B . . . . .',
+        ],
+        doors: [{ side: 'left', at: 2, cats: [cat('orange', 'medium'), cat('black', 'medium')] }],
+        boxes: [
+            { id: 'A', wants: [W('orange', 'medium'), W('black', 'medium')] },
+            { id: 'B', wants: [W('orange', 'medium'), W('black', 'medium')] },
+            { id: 'C', wants: [W('orange', 'medium'), W('black', 'medium')] },
+        ],
+        tray: [
+            { type: 'redirector', count: 2, dir: D },
+            { type: 'launcher', count: 1, dir: R },
+            { type: 'copycat', count: 2, dir: R },
+        ],
+        solution: [
+            { type: 'copycat', x: 1, y: 2, dir: D },
+            { type: 'redirector', x: 1, y: 0, dir: R },
+            { type: 'launcher', x: 1, y: 3, dir: D },
+            { type: 'copycat', x: 1, y: 6, dir: R },
+            { type: 'redirector', x: 5, y: 6, dir: U },
+        ],
+    },
+
+    // ------------------------------------------------------------ World 2: The Great Meow-tdoors
+    reuse(3, at('garden', 1)),
+    reuse(11, at('garden', 5)),
+    {
+        id: at('garden', 11),
         name: '',
         hint: '',
         difficulty: 'easy',
@@ -100,7 +252,7 @@ export const WORLD_HAND: LevelDef[] = [
         ],
     },
     {
-        id: 12,
+        id: at('garden', 12),
         name: '',
         hint: '',
         difficulty: 'easy',
@@ -117,19 +269,21 @@ export const WORLD_HAND: LevelDef[] = [
             { side: 'left', at: 1, cats: [cat('white', 'medium')] },
             { side: 'right', at: 3, cats: [cat('grey', 'medium')] },
         ],
-        boxes: [{ id: 'A', wants: [W('orange', 'medium', 2)] }],
+        boxes: [{ id: 'A', wants: [{ ...W('orange', 'medium', 2), fluffy: true }] }],
         tray: [
             { type: 'redirector', count: 2, dir: D },
             { type: 'paint', count: 1 },
+            { type: 'fluff', count: 1 },
         ],
         solution: [
             { type: 'redirector', x: 2, y: 1, dir: D },
             { type: 'redirector', x: 2, y: 3, dir: D },
             { type: 'paint', x: 2, y: 4, dir: R, color: 'orange' },
+            { type: 'fluff', x: 2, y: 5, dir: R },
         ],
     },
     {
-        id: 13,
+        id: at('garden', 13),
         name: '',
         hint: '',
         difficulty: 'easy',
@@ -157,7 +311,7 @@ export const WORLD_HAND: LevelDef[] = [
         ],
     },
     {
-        id: 14,
+        id: at('garden', 14),
         name: '',
         hint: '',
         difficulty: 'easy',
@@ -176,59 +330,63 @@ export const WORLD_HAND: LevelDef[] = [
         ],
         boxes: [
             { id: 'A', wants: [W('grey', 'medium')] },
-            { id: 'B', wants: [W('orange', 'medium')] },
+            { id: 'B', wants: [{ ...W('orange', 'medium'), fluffy: true }] },
         ],
         tray: [
             { type: 'redirector', count: 1, dir: D },
             { type: 'launcher', count: 2, dir: R },
             { type: 'paint', count: 1 },
+            { type: 'fluff', count: 1 },
         ],
         solution: [
             { type: 'launcher', x: 1, y: 1, dir: R },
             { type: 'paint', x: 4, y: 1, dir: R, color: 'grey' },
             { type: 'redirector', x: 5, y: 1, dir: D },
             { type: 'launcher', x: 4, y: 4, dir: L },
+            { type: 'fluff', x: 1, y: 4, dir: R },
         ],
     },
     {
-        id: 15,
+        id: at('garden', 15),
         name: '',
         hint: '',
         difficulty: 'easy',
         layout: [
-            '. . . . . .', //
-            '. . . . . .',
-            '. . . . # .',
-            '~ ~ ~ ~ ~ ~',
-            '~ ~ ~ ~ ~ ~',
+            '. . . . . B', //
             '. . . . . #',
-            '. . . . . A',
+            '# . . . . .',
+            '. . . . # .',
+            '. . . . . .',
+            '~ ~ ~ ~ ~ ~',
+            'A . . . . .',
         ],
-        doors: [
-            { side: 'left', at: 2, cats: [cat('white', 'medium')] },
-            { side: 'right', at: 1, cats: [cat('white', 'medium')] },
+        doors: [{ side: 'left', at: 1, cats: [cat('white', 'medium'), cat('grey', 'medium')] }],
+        boxes: [
+            { id: 'A', wants: [{ ...W('orange', 'medium', 2), fluffy: true }] },
+            { id: 'B', wants: [{ ...W('white', 'medium'), fluffy: true }, { ...W('grey', 'medium'), fluffy: true }] },
         ],
-        boxes: [{ id: 'A', wants: [W('orange', 'medium'), W('black', 'medium')] }],
         tray: [
             { type: 'redirector', count: 2, dir: D },
-            { type: 'launcher', count: 1, dir: D },
-            { type: 'paint', count: 2 },
+            { type: 'launcher', count: 1, dir: R },
+            { type: 'copycat', count: 1, dir: R },
+            { type: 'paint', count: 1 },
+            { type: 'fluff', count: 1 },
         ],
         solution: [
-            { type: 'paint', x: 1, y: 2, dir: R, color: 'orange' },
-            { type: 'launcher', x: 2, y: 2, dir: D },
-            { type: 'paint', x: 3, y: 1, dir: R, color: 'black' },
-            { type: 'redirector', x: 2, y: 1, dir: D },
-            { type: 'redirector', x: 2, y: 6, dir: R },
+            { type: 'fluff', x: 1, y: 1, dir: R },
+            { type: 'copycat', x: 3, y: 1, dir: D },
+            { type: 'redirector', x: 3, y: 0, dir: R },
+            { type: 'paint', x: 3, y: 2, dir: R, color: 'orange' },
+            { type: 'launcher', x: 3, y: 3, dir: D },
+            { type: 'redirector', x: 3, y: 6, dir: L },
         ],
     },
 
-    // ------------------------------------------------------------ World 2: Past Your Bedtime
-    reuse(11, 16),
-    reuse(4, 18),
-    reuse(10, 22),
+    // ------------------------------------------------------------ World 3: Past Your Bedtime
+    reuse(4, at('bedtime', 1)),
+    reuse(10, at('bedtime', 5)),
     {
-        id: 23,
+        id: at('bedtime', 6),
         name: '',
         hint: '',
         difficulty: 'easy',
@@ -257,9 +415,9 @@ export const WORLD_HAND: LevelDef[] = [
         ],
     },
 
-    // ------------------------------------------------------------ World 3: Space Cadets
+    // ------------------------------------------------------------ World 4: Space Cadets
     {
-        id: 36,
+        id: at('space', 1),
         name: 'Houston, We Have a Cat',
         hint: 'Houston, we have a cat. Give it antennas!',
         difficulty: 'easy',
@@ -275,19 +433,12 @@ export const WORLD_HAND: LevelDef[] = [
         tray: [{ type: 'antenna', count: 1 }],
         solution: [{ type: 'antenna', x: 2, y: 2, dir: R }],
     },
-    reuse(9, 38, {
+    reuse(9, at('space', 3), {
         doors: [{ side: 'left', at: 2, cats: [cat('green', 'small')] }],
         boxes: [{ id: 'A', wants: [W('green', 'small')] }],
     }),
-    reuse(6, 42, {
-        doors: [{ side: 'top', at: 2, cats: [cat('purple', 'medium')] }],
-        boxes: [
-            { id: 'A', wants: [W('purple', 'medium')] },
-            { id: 'B', wants: [W('purple', 'medium')] },
-        ],
-    }),
     {
-        id: 39,
+        id: at('space', 4),
         name: '',
         hint: '',
         difficulty: 'easy',
@@ -309,7 +460,7 @@ export const WORLD_HAND: LevelDef[] = [
         ],
     },
     {
-        id: 40,
+        id: at('space', 5),
         name: '',
         hint: '',
         difficulty: 'easy',
@@ -333,7 +484,7 @@ export const WORLD_HAND: LevelDef[] = [
         ],
     },
     {
-        id: 46,
+        id: at('space', 11),
         name: '',
         hint: '',
         difficulty: 'easy',
@@ -357,9 +508,66 @@ export const WORLD_HAND: LevelDef[] = [
         ],
     },
 
-    // ------------------------------------------------------------ World 4: Castle Vampurr
     {
-        id: 61,
+        id: at('space', 7),
+        name: '',
+        hint: '',
+        difficulty: 'easy',
+        layout: [
+            '. . . . . . .', //
+            '. . . . ~ ~ .',
+            'A . . . ~ ~ B',
+            '. # . . ~ ~ .',
+            '. . . . ~ . .',
+        ],
+        doors: [{ side: 'top', at: 2, cats: [cat('pink', 'medium')] }],
+        boxes: [
+            { id: 'A', wants: [W('pink', 'medium')] },
+            { id: 'B', wants: [W('pink', 'medium')] },
+        ],
+        tray: [
+            { type: 'copycat', count: 1, dir: D },
+            { type: 'fan', count: 1, dir: D },
+        ],
+        solution: [
+            { type: 'copycat', x: 2, y: 2, dir: R },
+            { type: 'fan', x: 3, y: 2, dir: R },
+        ],
+    },
+    {
+        id: at('space', 8),
+        name: '',
+        hint: '',
+        difficulty: 'easy',
+        layout: [
+            '. . . . . A', //
+            '. . . . . #',
+            '# . . . . .',
+            '~ ~ ~ ~ ~ ~',
+            '~ ~ ~ ~ ~ ~',
+            '. . . . . .',
+            '. . B . . .',
+        ],
+        doors: [{ side: 'left', at: 1, cats: [cat('green', 'medium')] }],
+        boxes: [
+            { id: 'A', wants: [W('green', 'medium')] },
+            { id: 'B', wants: [W('green', 'medium')] },
+        ],
+        tray: [
+            { type: 'redirector', count: 1, dir: D },
+            { type: 'copycat', count: 1, dir: R },
+            { type: 'fan', count: 1, dir: R },
+        ],
+        solution: [
+            { type: 'copycat', x: 2, y: 1, dir: D },
+            { type: 'redirector', x: 2, y: 0, dir: R },
+            { type: 'fan', x: 2, y: 2, dir: D },
+        ],
+    },
+
+    // ------------------------------------------------------------ World 5: Castle Vampurr
+    {
+        id: at('gothic', 1),
         name: 'Not Enough Vampurr',
         hint: 'Not enough vampurr. Tap the Converter and pick one!',
         difficulty: 'easy',
@@ -376,7 +584,7 @@ export const WORLD_HAND: LevelDef[] = [
         solution: [{ type: 'converter', x: 2, y: 2, dir: R, form: 'vampire' }],
     },
     {
-        id: 63,
+        id: at('gothic', 3),
         name: 'Flap Happy',
         hint: 'Cats hate water. Bats do not mind it at all.',
         difficulty: 'easy',
@@ -393,7 +601,7 @@ export const WORLD_HAND: LevelDef[] = [
         solution: [{ type: 'wings', x: 2, y: 1, dir: R }],
     },
     {
-        id: 67,
+        id: at('gothic', 7),
         name: 'Dramatic Entrance',
         hint: 'Every vampire needs a cloak. Swish!',
         difficulty: 'easy',
@@ -416,7 +624,7 @@ export const WORLD_HAND: LevelDef[] = [
         ],
     },
     {
-        id: 64,
+        id: at('gothic', 4),
         name: '',
         hint: '',
         difficulty: 'easy',
@@ -440,7 +648,7 @@ export const WORLD_HAND: LevelDef[] = [
         ],
     },
     {
-        id: 65,
+        id: at('gothic', 5),
         name: '',
         hint: '',
         difficulty: 'easy',
@@ -463,7 +671,7 @@ export const WORLD_HAND: LevelDef[] = [
         ],
     },
     {
-        id: 66,
+        id: at('gothic', 6),
         name: '',
         hint: '',
         difficulty: 'easy',
@@ -490,9 +698,9 @@ export const WORLD_HAND: LevelDef[] = [
         ],
     },
 
-    // ------------------------------------------------------------ World 5: Robo Factory
+    // ------------------------------------------------------------ World 6: Robo Factory
     {
-        id: 91,
+        id: at('robots', 1),
         name: 'Have You Tried Rebooting?',
         hint: 'Your kitty needs a reboot.',
         difficulty: 'easy',
@@ -509,7 +717,7 @@ export const WORLD_HAND: LevelDef[] = [
         solution: [{ type: 'robot', x: 2, y: 2, dir: R }],
     },
     {
-        id: 93,
+        id: at('robots', 3),
         name: 'Magnetic Purrsonality',
         hint: 'Magnets love robot cats. Fling it over the oil!',
         difficulty: 'easy',
@@ -526,7 +734,7 @@ export const WORLD_HAND: LevelDef[] = [
         solution: [{ type: 'magnet', x: 1, y: 1, dir: R }],
     },
     {
-        id: 95,
+        id: at('robots', 5),
         name: 'Assembly Line',
         hint: 'Ordinary cats are not magnetic. Yet.',
         difficulty: 'easy',
@@ -548,9 +756,9 @@ export const WORLD_HAND: LevelDef[] = [
             { type: 'magnet', x: 2, y: 2, dir: R },
         ],
     },
-    reuse(7, 97),
+    reuse(7, at('robots', 7)),
     {
-        id: 94,
+        id: at('robots', 4),
         name: '',
         hint: '',
         difficulty: 'easy',
@@ -572,7 +780,7 @@ export const WORLD_HAND: LevelDef[] = [
         ],
     },
     {
-        id: 101,
+        id: at('robots', 11),
         name: '',
         hint: '',
         difficulty: 'easy',
@@ -596,9 +804,9 @@ export const WORLD_HAND: LevelDef[] = [
         ],
     },
 
-    // ------------------------------------------------------------ World 6: Kingdom of Meowlot
+    // ------------------------------------------------------------ World 7: Kingdom of Meowlot
     {
-        id: 131,
+        id: at('medieval', 1),
         name: 'Arise, Sir Meow',
         hint: 'Arise, Sir Meow. Suit up at the Armour Forge.',
         difficulty: 'easy',
@@ -621,7 +829,7 @@ export const WORLD_HAND: LevelDef[] = [
         ],
     },
     {
-        id: 133,
+        id: at('medieval', 3),
         name: 'Coronation Day',
         hint: '',
         difficulty: 'easy',
@@ -638,7 +846,7 @@ export const WORLD_HAND: LevelDef[] = [
         solution: [{ type: 'crown', x: 2, y: 2, dir: R }],
     },
     {
-        id: 138,
+        id: at('medieval', 8),
         name: 'Royal Airmail',
         hint: 'Crown it, then catapult it over the moat.',
         difficulty: 'easy',
@@ -661,7 +869,7 @@ export const WORLD_HAND: LevelDef[] = [
         ],
     },
     {
-        id: 139,
+        id: at('medieval', 9),
         name: '',
         hint: '',
         difficulty: 'easy',
@@ -686,9 +894,20 @@ export const WORLD_HAND: LevelDef[] = [
     },
 ];
 
+/** First level with a machine that changes a cat's size. Before it, sizes mean nothing yet. */
+export const SIZES_FROM = at('bedtime', 1);
+
+/** Before sizes are taught every cat is a medium one, and the screens show no S / M / L. */
+export function allMedium(lv: LevelDef): LevelDef {
+    for (const d of lv.doors) for (const c of d.cats) c.size = 'medium';
+    for (const b of lv.boxes) for (const w of b.wants) w.size = 'medium';
+    return lv;
+}
+
 /** Every adventure level in order, with its world's palette. */
 export const WORLD_LEVELS: LevelDef[] = (() => {
     const all = [...WORLD_HAND, ...WORLD_GEN].sort((a, b) => a.id - b.id);
+    for (const lv of all) if (lv.id < SIZES_FROM) allMedium(lv);
     for (const lv of all) {
         const w = worldOfLevel(lv.id);
         lv.palette = [...w.palette];

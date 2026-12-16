@@ -1,6 +1,6 @@
 /**
  * Adventure level checker:  npx tsx tools/worlds.ts [--solve]
- * Validates all 180 adventure levels (strict: real simulation, every piece needed, empty board
+ * Validates all 195 adventure levels (strict: real simulation, every piece needed, empty board
  * fails), checks each world uses only its own machines and palette, that they teach them one at a time
  * (GEN_Teaching), and prints a difficulty line.
  */

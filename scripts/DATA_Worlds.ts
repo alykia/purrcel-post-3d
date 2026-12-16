@@ -12,8 +12,8 @@
 import { CatColor } from './DATA_Cats';
 import { ComponentType } from './DATA_Components';
 
-export type WorldId = 'workshop' | 'bedtime' | 'space' | 'gothic' | 'robots' | 'medieval';
-export type DestKind = 'box' | 'bed' | 'ufo' | 'coffin' | 'charger' | 'cushion';
+export type WorldId = 'workshop' | 'garden' | 'bedtime' | 'space' | 'gothic' | 'robots' | 'medieval';
+export type DestKind = 'box' | 'basket' | 'bed' | 'ufo' | 'coffin' | 'charger' | 'cushion';
 
 export interface WorldTheme {
     /** Page and HUD accents. */
@@ -68,14 +68,14 @@ export const WORLDS: WorldDef[] = [
         name: 'The Cat Workshop',
         tagline: 'Where every cat parcel begins.',
         palette: ['white', 'orange', 'black', 'grey'],
-        pool: ['redirector', 'paint', 'launcher'],
-        introduces: ['redirector', 'paint', 'launcher'],
+        pool: ['redirector', 'copycat', 'launcher'],
+        introduces: ['redirector', 'copycat', 'launcher'],
         names: {},
         dest: 'box',
         destName: 'box',
         crateName: 'crate',
         puddleName: 'puddle',
-        outro: 'The workshop is purring. Time for bed...',
+        outro: 'The workshop is purring. Who wants some fresh air?',
         theme: {
             bg: '#fbe8cf',
             bg2: '#f3cfa2',
@@ -96,13 +96,46 @@ export const WORLDS: WorldDef[] = [
         },
     },
     {
-        id: 'bedtime',
+        id: 'garden',
         number: 2,
+        name: 'The Great Meow-tdoors',
+        tagline: 'Fresh air, flowers and very fluffy cats.',
+        palette: ['white', 'orange', 'black', 'grey'],
+        pool: ['redirector', 'copycat', 'launcher', 'paint', 'fluff'],
+        introduces: ['paint', 'fluff'],
+        names: {},
+        dest: 'basket',
+        destName: 'picnic basket',
+        crateName: 'tree stump',
+        puddleName: 'pond',
+        outro: 'What a day! Somebody is getting sleepy...',
+        theme: {
+            bg: '#cfeeb4',
+            bg2: '#9fd98a',
+            panel: '#fbfff0',
+            panelEdge: '#b5dc8e',
+            ink: '#3f5a26',
+            accent: '#ff8fae',
+            sky: '#bfe8f7',
+            ground: '#a3d65c',
+            tile: '#f4f3a6',
+            tileAlt: '#d6ec84',
+            frame: '#6db457',
+            hemiSky: '#f2fbff',
+            hemiGround: '#a9c97a',
+            sun: '#fff3d0',
+            sunPower: 2.5,
+            motes: '#ffffff',
+        },
+    },
+    {
+        id: 'bedtime',
+        number: 3,
         name: 'Past Your Bedtime',
         tagline: 'Sleepy cats, dreamy portals.',
         palette: ['white', 'grey', 'orange', 'black'],
-        pool: ['redirector', 'launcher', 'paint', 'fluff', 'chonk', 'teleporter'],
-        introduces: ['fluff', 'chonk', 'teleporter'],
+        pool: ['redirector', 'copycat', 'launcher', 'paint', 'fluff', 'chonk', 'teleporter'],
+        introduces: ['chonk', 'teleporter'],
         names: { teleporter: 'Dream Portal' },
         dest: 'bed',
         destName: 'bed',
@@ -130,12 +163,12 @@ export const WORLDS: WorldDef[] = [
     },
     {
         id: 'space',
-        number: 3,
+        number: 4,
         name: 'Space Cadets',
         tagline: 'Houston, we have a cat.',
         palette: ['green', 'purple', 'pink', 'blue'],
         pool: ['redirector', 'paint', 'chonk', 'teleporter', 'antenna', 'fan', 'copycat'],
-        introduces: ['antenna', 'fan', 'copycat'],
+        introduces: ['antenna', 'fan'],
         names: { fan: 'Anti-Gravity Beam', teleporter: 'Star Gate' },
         dest: 'ufo',
         destName: 'UFO',
@@ -163,7 +196,7 @@ export const WORLDS: WorldDef[] = [
     },
     {
         id: 'gothic',
-        number: 4,
+        number: 5,
         name: 'Castle Vampurr',
         tagline: 'Cosy, spooky, a little dramatic.',
         palette: ['black', 'grey', 'red', 'white'],
@@ -196,7 +229,7 @@ export const WORLDS: WorldDef[] = [
     },
     {
         id: 'robots',
-        number: 5,
+        number: 6,
         name: 'Robo Factory',
         tagline: 'Your kitty needs a reboot.',
         palette: ['grey', 'blue', 'orange', 'white'],
@@ -229,7 +262,7 @@ export const WORLDS: WorldDef[] = [
     },
     {
         id: 'medieval',
-        number: 6,
+        number: 7,
         name: 'Kingdom of Meowlot',
         tagline: 'Arise, Sir Meow.',
         palette: ['orange', 'white', 'grey', 'black'],
@@ -261,6 +294,21 @@ export const WORLDS: WorldDef[] = [
         },
     },
 ];
+
+/** How many levels each world has. Levels are numbered across the whole adventure, world after world. */
+export const WORLD_SIZE: Record<WorldId, number> = { workshop: 15, garden: 15, bedtime: 20, space: 25, gothic: 30, robots: 40, medieval: 50 };
+/** First level number of each world. */
+export const WORLD_START = (() => {
+    const out = {} as Record<WorldId, number>;
+    let n = 1;
+    for (const w of WORLDS) {
+        out[w.id] = n;
+        n += WORLD_SIZE[w.id];
+    }
+    return out;
+})();
+/** Adventure number of a world's nth level, so adding a world never means renumbering data. */
+export const levelIn = (w: WorldId, n: number): number => WORLD_START[w] + n - 1;
 
 /**
  * Worlds still to be made: the map shows this many clouded islands with a "Coming soon" sign above

@@ -17,7 +17,7 @@ import { shadowed } from './scene';
 import type { Thumbs } from './thumbs';
 
 /** Worlds whose own level-screen pieces are finished. */
-const UI_READY: WorldId[] = ['workshop', 'bedtime', 'space', 'gothic', 'robots', 'medieval'];
+const UI_READY: WorldId[] = ['workshop', 'garden', 'bedtime', 'space', 'gothic', 'robots', 'medieval'];
 
 /** CSS px per metre in these pictures. */
 const K = 62;
@@ -45,6 +45,12 @@ export function sharedPiece(name: string): THREE.Object3D | null {
         if (o) return o.clone(true);
     }
     return null;
+}
+
+/** A world's badge: with the shared pieces, or (for worlds added later) with its own. */
+export function badgeOf(id: WorldId): THREE.Object3D | null {
+    const ui = model(`${id}-ui`);
+    return sharedPiece(`badge_${id}`) ?? (ui ? (namedRoot(ui, `badge_${id}`)?.clone(true) ?? null) : null);
 }
 
 /** Give a piece's named materials new colours (on its own copies). */
@@ -184,7 +190,7 @@ export function paintToolbox(dst: HTMLCanvasElement, thumbs: Thumbs, w: WorldDef
     add('tb_lip', 0, D + 0.15, { sx: W + 0.3 });
     const r = 0.085;
     for (const x of [-half - r, half + r]) for (const z of [-r, D + r]) add('tb_corner', x, z);
-    const crest = badge ? sharedPiece(`badge_${w.id}`) : null;
+    const crest = badge ? badgeOf(w.id) : null;
     if (crest) {
         // the world's badge on the back rail, leaning back to face the player
         crest.rotation.x = -0.9;
@@ -252,6 +258,7 @@ function frontStage(w: WorldDef, span: number): THREE.Scene {
 /** Pillow colours: the world's own, light enough for the buttons and dark enough for white words. */
 const PILLOW: Record<WorldId, [cloth: string, piping: string, stitch: string]> = {
     workshop: ['#e58a3c', '#f6b36b', '#ffe3bd'],
+    garden: ['#5fa84a', '#a8d977', '#f4ffd9'],
     bedtime: ['#7f57d0', '#a987ee', '#d9c8ff'],
     space: ['#6a55cf', '#67d7f0', '#c9f4ff'],
     gothic: ['#9c2448', '#d8577c', '#ffc6d6'],
@@ -280,7 +287,7 @@ export function paintPillow(dst: HTMLCanvasElement, thumbs: Thumbs, w: WorldDef,
     const inset = 43 / K;
     for (const x of [-1, 1]) {
         for (const y of [-1, 1]) {
-            const b = sharedPiece(`badge_${w.id}`);
+            const b = badgeOf(w.id);
             if (!b) continue;
             b.position.set(x * (W / 2 / K - inset), y * (H / 2 / K - inset), 0.42);
             b.scale.setScalar(0.72);

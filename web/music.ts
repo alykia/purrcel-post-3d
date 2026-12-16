@@ -1,6 +1,6 @@
 /**
  * Music: one looping track per screen / world, crossfaded. Tracks are optional files in
- * public/music/ (menu.mp3, map.mp3, workshop.mp3, bedtime.mp3, space.mp3, gothic.mp3,
+ * public/music/ (menu.mp3, map.mp3, workshop.mp3, garden.mp3, bedtime.mp3, space.mp3, gothic.mp3,
  * robots.mp3, medieval.mp3); a missing file is simply silent. Drop the files in, no code change.
  */
 const BASE = `${import.meta.env.BASE_URL ?? './'}music/`;
