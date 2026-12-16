@@ -13,7 +13,8 @@
  *      (the world's first machine waits for the second: there is nothing to mix it with yet),
  *   5. a machine a world renames (Catapult, Star Gate...) comes back in an equally small level,
  *   6. until a level brings a machine that changes a cat's size, every cat is a medium one,
- *   7. lessons match their entry in DATA_Lessons.ts, and nothing shorter solves them.
+ *   7. once a new (or renamed) machine is in, every lesson uses it until the next one arrives,
+ *   8. lessons match their entry in DATA_Lessons.ts, and nothing shorter solves them.
  */
 import { ComponentType } from './DATA_Components';
 import { LESSON_BY_ID } from './DATA_Lessons';
@@ -43,6 +44,8 @@ export function checkTeaching(levels: LevelDef[]): TeachingReport {
     const met = new Set<ComponentType>();
     const firsts: TeachingReport['firsts'] = [];
     const renamed = new Set<string>();
+    /** The last machine that came in, and in which world. */
+    let newest: { type: ComponentType; world?: string } | null = null;
 
     levels.forEach((lv, i) => {
         const use = machinesIn(lv);
@@ -53,6 +56,7 @@ export function checkTeaching(levels: LevelDef[]): TeachingReport {
         if (fresh.length > 1) err(lv.id, `teaches ${fresh.length} machines at once: ${fresh.join(', ')}`);
         for (const t of fresh) {
             met.add(t);
+            newest = { type: t, world: lv.world };
             firsts.push({ type: t, level: lv.id });
             if (!world.introduces.includes(t)) err(lv.id, `${t} is new here but not in ${world.id}'s list of new machines`);
             if (use.get(t) !== 1 || total > 2) err(lv.id, `${t} is new, so it should come alone or with one known machine`);
@@ -74,6 +78,7 @@ export function checkTeaching(levels: LevelDef[]): TeachingReport {
             const key = `${world.id}:${t}`;
             if (renamed.has(key) || world.introduces.includes(t)) continue;
             renamed.add(key);
+            newest = { type: t, world: lv.world };
             if (use.get(t) !== 1 || total > 2) err(lv.id, `${t} is called "${world.names[t]}" here for the first time: keep this level small`);
         }
 
@@ -84,6 +89,7 @@ export function checkTeaching(levels: LevelDef[]): TeachingReport {
 
         const lesson = LESSON_BY_ID.get(lv.id);
         if (lesson) {
+            if (!lesson.play && newest && newest.world === lv.world && !use.has(newest.type)) err(lv.id, `does without ${newest.type}, so it belongs before the level that brings it`);
             const want = new Map<ComponentType, number>();
             for (const t of lesson.use) want.set(t, (want.get(t) ?? 0) + 1);
             const line = (m: Map<ComponentType, number>) => [...m].map(([t, n]) => `${t} x${n}`).sort().join(', ');

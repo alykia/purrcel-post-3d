@@ -760,7 +760,90 @@ export const WORLD_GEN: LevelDef[] = [
   ]
  },
  {
-  "id": 21,
+  "id": 20,
+  "name": "Priority Purr",
+  "hint": "Turn, paint and throw. Mind the pond.",
+  "layout": [
+   ". . A . .",
+   ". . . # .",
+   "# . # . .",
+   ". . ~ . .",
+   ". . . . .",
+   ". . . . ."
+  ],
+  "doors": [
+   {
+    "side": "top",
+    "at": 1,
+    "cats": [
+     {
+      "color": "black",
+      "size": "medium"
+     }
+    ]
+   }
+  ],
+  "boxes": [
+   {
+    "id": "A",
+    "wants": [
+     {
+      "color": "orange",
+      "size": "medium",
+      "count": 1
+     }
+    ]
+   }
+  ],
+  "tray": [
+   {
+    "type": "redirector",
+    "count": 1,
+    "dir": 0
+   },
+   {
+    "type": "launcher",
+    "count": 1,
+    "dir": 3
+   },
+   {
+    "type": "paint",
+    "count": 1
+   }
+  ],
+  "solution": [
+   {
+    "type": "paint",
+    "color": "orange",
+    "x": 1,
+    "y": 3,
+    "dir": 0
+   },
+   {
+    "type": "redirector",
+    "x": 1,
+    "y": 4,
+    "dir": 0
+   },
+   {
+    "type": "launcher",
+    "x": 2,
+    "y": 4,
+    "dir": 3
+   }
+  ],
+  "difficulty": "easy",
+  "template": "lesson",
+  "seed": 709000,
+  "palette": [
+   "white",
+   "orange",
+   "black",
+   "grey"
+  ]
+ },
+ {
+  "id": 22,
   "name": "Dandelion Season",
   "hint": "Two cats, and both want to be fluffy.",
   "layout": [
@@ -847,7 +930,7 @@ export const WORLD_GEN: LevelDef[] = [
   ]
  },
  {
-  "id": 22,
+  "id": 23,
   "name": "Marigold",
   "hint": "Fluffy AND a new colour, please.",
   "layout": [
@@ -910,172 +993,6 @@ export const WORLD_GEN: LevelDef[] = [
   "difficulty": "easy",
   "template": "lesson",
   "seed": 707000,
-  "palette": [
-   "white",
-   "orange",
-   "black",
-   "grey"
-  ]
- },
- {
-  "id": 23,
-  "name": "Fluff on the Wind",
-  "hint": "Fluff it, throw it, catch it.",
-  "layout": [
-   "# . A . .",
-   "# . . . .",
-   ". . ~ . .",
-   ". . # . .",
-   ". . . . .",
-   ". . . . #"
-  ],
-  "doors": [
-   {
-    "side": "top",
-    "at": 1,
-    "cats": [
-     {
-      "color": "grey",
-      "size": "medium"
-     }
-    ]
-   }
-  ],
-  "boxes": [
-   {
-    "id": "A",
-    "wants": [
-     {
-      "color": "grey",
-      "size": "medium",
-      "fluffy": true,
-      "count": 1
-     }
-    ]
-   }
-  ],
-  "tray": [
-   {
-    "type": "redirector",
-    "count": 1,
-    "dir": 0
-   },
-   {
-    "type": "launcher",
-    "count": 1,
-    "dir": 3
-   },
-   {
-    "type": "fluff",
-    "count": 1
-   }
-  ],
-  "solution": [
-   {
-    "type": "fluff",
-    "x": 1,
-    "y": 2,
-    "dir": 0
-   },
-   {
-    "type": "redirector",
-    "x": 1,
-    "y": 4,
-    "dir": 0
-   },
-   {
-    "type": "launcher",
-    "x": 2,
-    "y": 4,
-    "dir": 3
-   }
-  ],
-  "difficulty": "easy",
-  "template": "lesson",
-  "seed": 708003,
-  "palette": [
-   "white",
-   "orange",
-   "black",
-   "grey"
-  ]
- },
- {
-  "id": 24,
-  "name": "Priority Purr",
-  "hint": "Turn, paint and throw. Mind the pond.",
-  "layout": [
-   ". . A . .",
-   ". . . # .",
-   "# . # . .",
-   ". . ~ . .",
-   ". . . . .",
-   ". . . . ."
-  ],
-  "doors": [
-   {
-    "side": "top",
-    "at": 1,
-    "cats": [
-     {
-      "color": "black",
-      "size": "medium"
-     }
-    ]
-   }
-  ],
-  "boxes": [
-   {
-    "id": "A",
-    "wants": [
-     {
-      "color": "orange",
-      "size": "medium",
-      "count": 1
-     }
-    ]
-   }
-  ],
-  "tray": [
-   {
-    "type": "redirector",
-    "count": 1,
-    "dir": 0
-   },
-   {
-    "type": "launcher",
-    "count": 1,
-    "dir": 3
-   },
-   {
-    "type": "paint",
-    "count": 1
-   }
-  ],
-  "solution": [
-   {
-    "type": "paint",
-    "color": "orange",
-    "x": 1,
-    "y": 3,
-    "dir": 0
-   },
-   {
-    "type": "redirector",
-    "x": 1,
-    "y": 4,
-    "dir": 0
-   },
-   {
-    "type": "launcher",
-    "x": 2,
-    "y": 4,
-    "dir": 3
-   }
-  ],
-  "difficulty": "easy",
-  "template": "lesson",
-  "seed": 709000,
   "palette": [
    "white",
    "orange",
@@ -1424,7 +1341,88 @@ export const WORLD_GEN: LevelDef[] = [
   ]
  },
  {
-  "id": 37,
+  "id": 35,
+  "name": "Counting Cats",
+  "hint": "Two beds, one cat. Who gets the snack?",
+  "layout": [
+   ". . B . .",
+   ". . . . .",
+   ". . . . .",
+   ". . . # .",
+   ". . A . .",
+   ". . . . ."
+  ],
+  "doors": [
+   {
+    "side": "right",
+    "at": 2,
+    "cats": [
+     {
+      "color": "grey",
+      "size": "small"
+     }
+    ]
+   }
+  ],
+  "boxes": [
+   {
+    "id": "A",
+    "wants": [
+     {
+      "color": "grey",
+      "size": "medium",
+      "count": 1
+     }
+    ]
+   },
+   {
+    "id": "B",
+    "wants": [
+     {
+      "color": "grey",
+      "size": "medium",
+      "count": 1
+     }
+    ]
+   }
+  ],
+  "tray": [
+   {
+    "type": "copycat",
+    "count": 1,
+    "dir": 1
+   },
+   {
+    "type": "chonk",
+    "count": 1
+   }
+  ],
+  "solution": [
+   {
+    "type": "chonk",
+    "x": 3,
+    "y": 2,
+    "dir": 0
+   },
+   {
+    "type": "copycat",
+    "x": 2,
+    "y": 2,
+    "dir": 1
+   }
+  ],
+  "difficulty": "easy",
+  "template": "lesson",
+  "seed": 511000,
+  "palette": [
+   "white",
+   "grey",
+   "orange",
+   "black"
+  ]
+ },
+ {
+  "id": 38,
   "name": "Moon Door",
   "hint": "A snack, a portal, and straight to bed.",
   "layout": [
@@ -1514,7 +1512,7 @@ export const WORLD_GEN: LevelDef[] = [
   ]
  },
  {
-  "id": 38,
+  "id": 39,
   "name": "Midnight Express",
   "hint": "Fluff, snacks and portals, all together.",
   "layout": [
@@ -1608,87 +1606,6 @@ export const WORLD_GEN: LevelDef[] = [
   "difficulty": "easy",
   "template": "lesson",
   "seed": 520002,
-  "palette": [
-   "white",
-   "grey",
-   "orange",
-   "black"
-  ]
- },
- {
-  "id": 39,
-  "name": "Counting Cats",
-  "hint": "Two beds, one cat. Who gets the snack?",
-  "layout": [
-   ". . B . .",
-   ". . . . .",
-   ". . . . .",
-   ". . . # .",
-   ". . A . .",
-   ". . . . ."
-  ],
-  "doors": [
-   {
-    "side": "right",
-    "at": 2,
-    "cats": [
-     {
-      "color": "grey",
-      "size": "small"
-     }
-    ]
-   }
-  ],
-  "boxes": [
-   {
-    "id": "A",
-    "wants": [
-     {
-      "color": "grey",
-      "size": "medium",
-      "count": 1
-     }
-    ]
-   },
-   {
-    "id": "B",
-    "wants": [
-     {
-      "color": "grey",
-      "size": "medium",
-      "count": 1
-     }
-    ]
-   }
-  ],
-  "tray": [
-   {
-    "type": "copycat",
-    "count": 1,
-    "dir": 1
-   },
-   {
-    "type": "chonk",
-    "count": 1
-   }
-  ],
-  "solution": [
-   {
-    "type": "chonk",
-    "x": 3,
-    "y": 2,
-    "dir": 0
-   },
-   {
-    "type": "copycat",
-    "x": 2,
-    "y": 2,
-    "dir": 1
-   }
-  ],
-  "difficulty": "easy",
-  "template": "lesson",
-  "seed": 511000,
   "palette": [
    "white",
    "grey",
@@ -1800,7 +1717,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 41,
   "name": "Five More Minutes",
-  "hint": "Check the order twice.",
+  "hint": "",
   "layout": [
    ". . . . .",
    ". . . . .",
@@ -1888,7 +1805,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 42,
   "name": "Past Curfew",
-  "hint": "There is a gap. There is always a gap.",
+  "hint": "",
   "layout": [
    ". . ~ . . .",
    ". . . . . .",
@@ -1983,7 +1900,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 43,
   "name": "Sleepwalking",
-  "hint": "They come out facing the same way.",
+  "hint": "",
   "layout": [
    ". ~ . . .",
    ". . . . .",
@@ -2090,7 +2007,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 44,
   "name": "Under the Bed",
-  "hint": "Mind the corners.",
+  "hint": "",
   "layout": [
    ". A # . .",
    ". . # . .",
@@ -2187,7 +2104,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 45,
   "name": "Lights Out Shuffle",
-  "hint": "Here they come!",
+  "hint": "",
   "layout": [
    ". . . . . .",
    ". . ~ . . .",
@@ -2285,7 +2202,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 46,
   "name": "Bedhead",
-  "hint": "Check the order twice.",
+  "hint": "",
   "layout": [
    ". . . . .",
    ". . . . ~",
@@ -2381,7 +2298,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 47,
   "name": "One More Story",
-  "hint": "Plan the whole route first.",
+  "hint": "",
   "layout": [
    ". ~ . # A .",
    ". . . . . .",
@@ -2486,7 +2403,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 48,
   "name": "Lullaby Lane",
-  "hint": "Every machine earns its place.",
+  "hint": "",
   "layout": [
    ". . . . . .",
    ". . . . . .",
@@ -2586,7 +2503,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 49,
   "name": "Snooze Button",
-  "hint": "Too wet to walk. Go over.",
+  "hint": "",
   "layout": [
    ". . . . . . .",
    ". . . . . . .",
@@ -2701,7 +2618,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 50,
   "name": "The Big Sleep",
-  "hint": "Take it one cat at a time.",
+  "hint": "",
   "layout": [
    ". . # . . .",
    ". . A . . .",
@@ -2910,7 +2827,93 @@ export const WORLD_GEN: LevelDef[] = [
   ]
  },
  {
-  "id": 56,
+  "id": 53,
+  "name": "Clone Wars-ish",
+  "hint": "The Copycat came along! Antennas for one, or for both?",
+  "layout": [
+   ". . . . .",
+   ". . # B .",
+   ". . . . .",
+   ". . ~ . .",
+   ". . # A ."
+  ],
+  "doors": [
+   {
+    "side": "left",
+    "at": 2,
+    "cats": [
+     {
+      "color": "pink",
+      "size": "medium"
+     }
+    ]
+   }
+  ],
+  "boxes": [
+   {
+    "id": "A",
+    "wants": [
+     {
+      "color": "pink",
+      "size": "medium",
+      "gear": [
+       "antenna"
+      ],
+      "count": 1
+     }
+    ]
+   },
+   {
+    "id": "B",
+    "wants": [
+     {
+      "color": "pink",
+      "size": "medium",
+      "gear": [
+       "antenna"
+      ],
+      "count": 1
+     }
+    ]
+   }
+  ],
+  "tray": [
+   {
+    "type": "copycat",
+    "count": 1,
+    "dir": 1
+   },
+   {
+    "type": "antenna",
+    "count": 1
+   }
+  ],
+  "solution": [
+   {
+    "type": "antenna",
+    "x": 2,
+    "y": 2,
+    "dir": 0
+   },
+   {
+    "type": "copycat",
+    "x": 3,
+    "y": 2,
+    "dir": 1
+   }
+  ],
+  "difficulty": "easy",
+  "template": "lesson",
+  "seed": 534000,
+  "palette": [
+   "green",
+   "purple",
+   "pink",
+   "blue"
+  ]
+ },
+ {
+  "id": 57,
   "name": "Tractor Beam",
   "hint": "Same two machines, with a few turns on the way.",
   "layout": [
@@ -2994,92 +2997,6 @@ export const WORLD_GEN: LevelDef[] = [
   "difficulty": "easy",
   "template": "lesson",
   "seed": 531000,
-  "palette": [
-   "green",
-   "purple",
-   "pink",
-   "blue"
-  ]
- },
- {
-  "id": 59,
-  "name": "Clone Wars-ish",
-  "hint": "Antennas for one, or for both? Check the orders.",
-  "layout": [
-   ". . . . .",
-   ". . # B .",
-   ". . . . .",
-   ". . ~ . .",
-   ". . # A ."
-  ],
-  "doors": [
-   {
-    "side": "left",
-    "at": 2,
-    "cats": [
-     {
-      "color": "pink",
-      "size": "medium"
-     }
-    ]
-   }
-  ],
-  "boxes": [
-   {
-    "id": "A",
-    "wants": [
-     {
-      "color": "pink",
-      "size": "medium",
-      "gear": [
-       "antenna"
-      ],
-      "count": 1
-     }
-    ]
-   },
-   {
-    "id": "B",
-    "wants": [
-     {
-      "color": "pink",
-      "size": "medium",
-      "gear": [
-       "antenna"
-      ],
-      "count": 1
-     }
-    ]
-   }
-  ],
-  "tray": [
-   {
-    "type": "copycat",
-    "count": 1,
-    "dir": 1
-   },
-   {
-    "type": "antenna",
-    "count": 1
-   }
-  ],
-  "solution": [
-   {
-    "type": "antenna",
-    "x": 2,
-    "y": 2,
-    "dir": 0
-   },
-   {
-    "type": "copycat",
-    "x": 3,
-    "y": 2,
-    "dir": 1
-   }
-  ],
-  "difficulty": "easy",
-  "template": "lesson",
-  "seed": 534000,
   "palette": [
    "green",
    "purple",
@@ -3200,7 +3117,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 62,
   "name": "Moon Landing",
-  "hint": "There is a gap. There is always a gap.",
+  "hint": "",
   "layout": [
    ". # . . .",
    "# . A # .",
@@ -3283,7 +3200,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 63,
   "name": "Hyperspace Bypass",
-  "hint": "They come out facing the same way.",
+  "hint": "",
   "layout": [
    ". . . . .",
    "~ . # . .",
@@ -3377,7 +3294,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 64,
   "name": "Space Oddi-kitty",
-  "hint": "Count the cats on the order.",
+  "hint": "",
   "layout": [
    ". . B . A .",
    ". # . . . .",
@@ -3468,7 +3385,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 65,
   "name": "First Contact",
-  "hint": "Here they come!",
+  "hint": "",
   "layout": [
    ". . . . . .",
    ". A . . . .",
@@ -3568,7 +3485,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 66,
   "name": "Phone Home",
-  "hint": "Same cat, different orders.",
+  "hint": "",
   "layout": [
    ". . . . . .",
    ". B . . . .",
@@ -3664,7 +3581,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 67,
   "name": "Asteroid Belt",
-  "hint": "There is a gap. There is always a gap.",
+  "hint": "",
   "layout": [
    ". . . . .",
    "# . B . .",
@@ -3767,7 +3684,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 68,
   "name": "Dish Network",
-  "hint": "Every machine earns its place.",
+  "hint": "",
   "layout": [
    ". . . A .",
    ". . # . .",
@@ -3882,7 +3799,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 69,
   "name": "Orbital Delivery",
-  "hint": "Start with the fussiest box.",
+  "hint": "",
   "layout": [
    ". . . . . .",
    "C . . . A .",
@@ -4009,7 +3926,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 70,
   "name": "Final Frontier",
-  "hint": "One copy can save you a lot of work.",
+  "hint": "",
   "layout": [
    ". . . . . . .",
    ". B # . . . .",
@@ -4134,7 +4051,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 71,
   "name": "Floaty Business",
-  "hint": "Same cat, different orders.",
+  "hint": "",
   "layout": [
    ". . . . . . .",
    ". . # . # # .",
@@ -4264,7 +4181,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 72,
   "name": "Big Bang Theory",
-  "hint": "A big one. No rush.",
+  "hint": "",
   "layout": [
    ". . . . . A .",
    ". . ~ . . . .",
@@ -4374,7 +4291,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 73,
   "name": "Beam Me Up, Kitty",
-  "hint": "Mind where they land.",
+  "hint": "",
   "layout": [
    ". # B . . . .",
    ". . . . . . A",
@@ -4491,7 +4408,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 74,
   "name": "Binary Stars",
-  "hint": "Who goes where?",
+  "hint": "",
   "layout": [
    ". . . . . . .",
    ". . . . . . .",
@@ -4604,7 +4521,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 75,
   "name": "Mission: Impawsible",
-  "hint": "Some cats can share a machine.",
+  "hint": "",
   "layout": [
    ". B . . . . .",
    ". . . . ~ . .",
@@ -5093,7 +5010,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 86,
   "name": "Mirror, Mirror",
-  "hint": "The order says more than one.",
+  "hint": "",
   "layout": [
    ". . . . .",
    ". . # ~ .",
@@ -5190,7 +5107,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 87,
   "name": "Bone Appetit",
-  "hint": "Twins, but make it fashion.",
+  "hint": "",
   "layout": [
    ". . . . B .",
    ". . . . . #",
@@ -5287,7 +5204,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 88,
   "name": "Secret Passage",
-  "hint": "Work backwards from the box.",
+  "hint": "",
   "layout": [
    "# . . . .",
    "A . . . .",
@@ -5383,7 +5300,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 89,
   "name": "Dead Tired",
-  "hint": "Try it, watch it, fix it.",
+  "hint": "",
   "layout": [
    ". . . . . .",
    ". . . . . .",
@@ -5494,7 +5411,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 90,
   "name": "Monster Mash",
-  "hint": "Here they come!",
+  "hint": "",
   "layout": [
    ". . . # .",
    ". . . . .",
@@ -5605,7 +5522,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 91,
   "name": "Double Toil",
-  "hint": "Some cats can share a machine.",
+  "hint": "",
   "layout": [
    ". # . ~ . .",
    ". . . . . A",
@@ -5708,7 +5625,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 92,
   "name": "Something's Brewing",
-  "hint": "Twins, but make it fashion.",
+  "hint": "",
   "layout": [
    ". # . . .",
    "B . . . .",
@@ -5814,7 +5731,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 93,
   "name": "Ghostly Giant",
-  "hint": "Every machine earns its place.",
+  "hint": "",
   "layout": [
    ". . . . .",
    ". A . . .",
@@ -5921,7 +5838,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 94,
   "name": "Grave Mistake",
-  "hint": "Too wet to walk. Go over.",
+  "hint": "",
   "layout": [
    ". B . . . .",
    ". . . A ~ .",
@@ -6039,7 +5956,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 95,
   "name": "Grand Opening Night",
-  "hint": "Take it one cat at a time.",
+  "hint": "",
   "layout": [
    ". . . . . .",
    ". . . . . .",
@@ -6159,7 +6076,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 96,
   "name": "Two Coffins, Please",
-  "hint": "Split them up!",
+  "hint": "",
   "layout": [
    ". . . . . . .",
    ". . # . . . .",
@@ -6272,7 +6189,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 97,
   "name": "Spirited Away-ish",
-  "hint": "Everything you know. All at once.",
+  "hint": "",
   "layout": [
    ". . . . ~ .",
    ". . . . . B",
@@ -6381,7 +6298,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 98,
   "name": "Winging It",
-  "hint": "Change one. Leave the other alone.",
+  "hint": "",
   "layout": [
    ". ~ . . . . .",
    ". . . . . . .",
@@ -6503,7 +6420,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 99,
   "name": "Dressed to Chill",
-  "hint": "Try it, watch it, fix it.",
+  "hint": "",
   "layout": [
    ". . . . # .",
    "B . . . . .",
@@ -6636,7 +6553,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 100,
   "name": "Family Crypt",
-  "hint": "Here they come!",
+  "hint": "",
   "layout": [
    ". . . # ~ . .",
    ". . . . . . A",
@@ -6768,7 +6685,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 101,
   "name": "Bat Out of Bed",
-  "hint": "Start with the fussiest box.",
+  "hint": "",
   "layout": [
    ". . . . . ~",
    ". . # ~ A .",
@@ -6897,7 +6814,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 102,
   "name": "Thrown Out of the Castle",
-  "hint": "Twins, but make it fashion.",
+  "hint": "",
   "layout": [
    ". B . . . .",
    ". . . . . .",
@@ -7040,7 +6957,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 103,
   "name": "Very Dramatic",
-  "hint": "Every machine earns its place.",
+  "hint": "",
   "layout": [
    "# . . . . . .",
    ". ~ # . . . B",
@@ -7177,7 +7094,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 104,
   "name": "The Velvet Room",
-  "hint": "Too wet to walk. Go over.",
+  "hint": "",
   "layout": [
    ". . . . . . .",
    "~ A . ~ . B .",
@@ -7304,7 +7221,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 105,
   "name": "Count Catula's Ball",
-  "hint": "Everything you know. All at once.",
+  "hint": "",
   "layout": [
    ". . . B . .",
    ". # . . . .",
@@ -7884,7 +7801,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 117,
   "name": "Memory Upgrade",
-  "hint": "In one side, out the other.",
+  "hint": "",
   "layout": [
    ". . . . . ~",
    ". . . . . .",
@@ -7985,7 +7902,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 118,
   "name": "Attraction Ride",
-  "hint": "Every machine earns its place.",
+  "hint": "",
   "layout": [
    "# . . ~ .",
    "A . . . .",
@@ -8090,7 +8007,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 119,
   "name": "Circuit Maze",
-  "hint": "Mind the corners.",
+  "hint": "",
   "layout": [
    ". . # . . .",
    "A . . . . .",
@@ -8186,7 +8103,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 120,
   "name": "Mass Production",
-  "hint": "Here they come!",
+  "hint": "",
   "layout": [
    ". . # . . .",
    ". . . . . .",
@@ -8283,7 +8200,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 121,
   "name": "Pole Position",
-  "hint": "Check the order twice.",
+  "hint": "",
   "layout": [
    ". A . . .",
    ". . # . .",
@@ -8387,7 +8304,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 122,
   "name": "Copy and Paste",
-  "hint": "Read every order before you build.",
+  "hint": "",
   "layout": [
    ". . . . . .",
    ". # . . . B",
@@ -8492,7 +8409,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 123,
   "name": "Colour Printer",
-  "hint": "Every machine earns its place.",
+  "hint": "",
   "layout": [
    ". # . . . .",
    "~ . . . . .",
@@ -8600,7 +8517,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 124,
   "name": "Firmware Update",
-  "hint": "Try it, watch it, fix it.",
+  "hint": "",
   "layout": [
    ". . ~ # . .",
    ". . . . . A",
@@ -8710,7 +8627,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 125,
   "name": "Mainframe",
-  "hint": "Start with the fussiest box.",
+  "hint": "",
   "layout": [
    ". . . . . .",
    ". . # . B .",
@@ -8821,7 +8738,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 126,
   "name": "Magnetic Field Trip",
-  "hint": "Up and over!",
+  "hint": "",
   "layout": [
    ". . . . . . .",
    ". . . . . . .",
@@ -8944,7 +8861,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 127,
   "name": "Iron Whiskers",
-  "hint": "Each box has its own favourite.",
+  "hint": "",
   "layout": [
    ". B . . # . .",
    ". . . . . . .",
@@ -9056,7 +8973,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 128,
   "name": "Maximum Voltage",
-  "hint": "Every machine earns its place.",
+  "hint": "",
   "layout": [
    ". . A . . . .",
    ". ~ . ~ . . #",
@@ -9160,7 +9077,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 129,
   "name": "Cloud Storage",
-  "hint": "No door? Make one.",
+  "hint": "",
   "layout": [
    ". A . # . .",
    ". . . # . .",
@@ -9274,7 +9191,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 130,
   "name": "Shift Change",
-  "hint": "Here they come!",
+  "hint": "",
   "layout": [
    ". . . . .",
    ". . # ~ .",
@@ -9387,7 +9304,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 131,
   "name": "Ctrl + C",
-  "hint": "Same cat, different orders.",
+  "hint": "",
   "layout": [
    ". . . . # . .",
    "# . . . . . .",
@@ -9497,7 +9414,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 132,
   "name": "Does Not Compute",
-  "hint": "Looks first, or route first? You decide.",
+  "hint": "",
   "layout": [
    ". . . . . . .",
    ". . . . # . .",
@@ -9609,7 +9526,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 133,
   "name": "Error 404: Cat",
-  "hint": "Start with the fussiest box.",
+  "hint": "",
   "layout": [
    ". . . . . . .",
    "B . . . . . .",
@@ -9731,7 +9648,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 134,
   "name": "Beep Boop Meow",
-  "hint": "Where they split is the trick.",
+  "hint": "",
   "layout": [
    ". C . . B .",
    "~ . . . . .",
@@ -9866,7 +9783,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 135,
   "name": "Factory Reset",
-  "hint": "Take it one cat at a time.",
+  "hint": "",
   "layout": [
    ". . . # . .",
    ". . # . . C",
@@ -10011,7 +9928,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 136,
   "name": "Tin Can Kitty",
-  "hint": "Check the order twice.",
+  "hint": "",
   "layout": [
    ". B # . # . .",
    ". . A . . . .",
@@ -10142,7 +10059,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 137,
   "name": "Robo-Purr",
-  "hint": "Walking is not an option here.",
+  "hint": "",
   "layout": [
    ". . ~ . . . .",
    ". . B . . . .",
@@ -10273,7 +10190,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 138,
   "name": "Parallel Processing",
-  "hint": "After the copy, they go their own ways.",
+  "hint": "",
   "layout": [
    ". . . . . .",
    "# A . B . .",
@@ -10396,7 +10313,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 139,
   "name": "Low Battery",
-  "hint": "Some cats can share a machine.",
+  "hint": "",
   "layout": [
    ". . . . . . .",
    ". . . # . . .",
@@ -10527,7 +10444,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 140,
   "name": "Assembly Required",
-  "hint": "Here they come!",
+  "hint": "",
   "layout": [
    ". . . . . . .",
    ". . . # . . .",
@@ -10645,7 +10562,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 141,
   "name": "Turing Test",
-  "hint": "Some walls need a shortcut.",
+  "hint": "",
   "layout": [
    ". . . . . . .",
    ". . . . . . .",
@@ -10779,7 +10696,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 142,
   "name": "Backup Copy",
-  "hint": "Twins, but make it fashion.",
+  "hint": "",
   "layout": [
    ". . . . . . .",
    ". . . . . . .",
@@ -10907,7 +10824,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 143,
   "name": "Heavy Metal",
-  "hint": "Every machine earns its place.",
+  "hint": "",
   "layout": [
    ". . . . . ~ .",
    ". . . . . . .",
@@ -11042,7 +10959,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 144,
   "name": "Download Complete",
-  "hint": "A big one. No rush.",
+  "hint": "",
   "layout": [
    ". . . . # B .",
    ". . # . . . .",
@@ -11185,7 +11102,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 145,
   "name": "The Singularikitty",
-  "hint": "Everything you know. All at once.",
+  "hint": "",
   "layout": [
    ". . C ~ A .",
    ". # . . . .",
@@ -11757,7 +11674,7 @@ export const WORLD_GEN: LevelDef[] = [
   ]
  },
  {
-  "id": 155,
+  "id": 154,
   "name": "Castle Siege",
   "hint": "The whole kingdom, all together.",
   "layout": [
@@ -11935,7 +11852,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 157,
   "name": "Tin Tabby",
-  "hint": "Twins, but make it fashion.",
+  "hint": "",
   "layout": [
    ". . B . . .",
    ". . . . . .",
@@ -12033,7 +11950,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 158,
   "name": "Labyrinth",
-  "hint": "Work backwards from the box.",
+  "hint": "",
   "layout": [
    ". . # . . .",
    ". # . . # .",
@@ -12135,7 +12052,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 159,
   "name": "Coat of Arms",
-  "hint": "Try it, watch it, fix it.",
+  "hint": "",
   "layout": [
    ". # . . ~ .",
    ". . . . . .",
@@ -12238,7 +12155,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 160,
   "name": "Royal Parade",
-  "hint": "Here they come!",
+  "hint": "",
   "layout": [
    ". . . . . .",
    ". . . . . .",
@@ -12332,7 +12249,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 161,
   "name": "Royal Treatment",
-  "hint": "Everything you know. All at once.",
+  "hint": "",
   "layout": [
    ". . . . .",
    ". B . . .",
@@ -12444,7 +12361,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 162,
   "name": "Once Upon a Time",
-  "hint": "Looks first, or route first? You decide.",
+  "hint": "",
   "layout": [
    ". . . . . .",
    ". . . # . .",
@@ -12557,7 +12474,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 163,
   "name": "Knight Shift",
-  "hint": "Every machine earns its place.",
+  "hint": "",
   "layout": [
    ". . . . . .",
    ". . . . . .",
@@ -12654,7 +12571,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 164,
   "name": "Trebu-cat",
-  "hint": "Too wet to walk. Go over.",
+  "hint": "",
   "layout": [
    ". . . . . #",
    ". . . ~ ~ .",
@@ -12762,7 +12679,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 165,
   "name": "King's Gambit",
-  "hint": "Start with the fussiest box.",
+  "hint": "",
   "layout": [
    ". . . . . . .",
    ". . . . . A #",
@@ -12880,7 +12797,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 166,
   "name": "Hear Ye, Hear Ye",
-  "hint": "Split them up!",
+  "hint": "",
   "layout": [
    ". C . . . . .",
    ". . . B # A .",
@@ -13004,7 +12921,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 167,
   "name": "Forged in Fur",
-  "hint": "Take it one cat at a time.",
+  "hint": "",
   "layout": [
    ". . . . . . .",
    ". . # . . . B",
@@ -13114,7 +13031,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 168,
   "name": "Mirror Mischief",
-  "hint": "They come out facing the same way.",
+  "hint": "",
   "layout": [
    ". . # . A .",
    ". . . . . .",
@@ -13224,7 +13141,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 169,
   "name": "Chainmail Delivery",
-  "hint": "Where they split is the trick.",
+  "hint": "",
   "layout": [
    ". # . . . . .",
    "B . . . . . .",
@@ -13340,7 +13257,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 170,
   "name": "Peasant Revolt",
-  "hint": "Here they come!",
+  "hint": "",
   "layout": [
    ". ~ . . .",
    ". . . . .",
@@ -13452,7 +13369,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 171,
   "name": "Over the Moat",
-  "hint": "Check the order twice.",
+  "hint": "",
   "layout": [
    ". . . ~ . . .",
    ". . . . . . .",
@@ -13578,7 +13495,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 172,
   "name": "Storm the Castle",
-  "hint": "Plan the whole route first.",
+  "hint": "",
   "layout": [
    ". . . # . . .",
    ". # . # ~ . .",
@@ -13695,7 +13612,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 173,
   "name": "Body Doubles",
-  "hint": "Change one. Leave the other alone.",
+  "hint": "",
   "layout": [
    ". . B . . .",
    ". . . A . .",
@@ -13813,7 +13730,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 174,
   "name": "Squire Size",
-  "hint": "Try it, watch it, fix it.",
+  "hint": "",
   "layout": [
    ". . . . . . .",
    ". # . # . . ~",
@@ -13938,7 +13855,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 175,
   "name": "Round Table",
-  "hint": "Take it one cat at a time.",
+  "hint": "",
   "layout": [
    ". . . . . . .",
    ". . . . . . C",
@@ -14075,7 +13992,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 176,
   "name": "By Royal Decree",
-  "hint": "Up and over!",
+  "hint": "",
   "layout": [
    ". . . . . # .",
    ". . . . . . .",
@@ -14201,7 +14118,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 177,
   "name": "Incoming!",
-  "hint": "Each box has its own favourite.",
+  "hint": "",
   "layout": [
    ". . . . . . .",
    ". . . . . B .",
@@ -14330,7 +14247,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 178,
   "name": "Her Meow-jesty",
-  "hint": "Read every order before you build.",
+  "hint": "",
   "layout": [
    ". . . C ~ #",
    ". . ~ . . .",
@@ -14469,7 +14386,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 179,
   "name": "Quest Accepted",
-  "hint": "No door? Make one.",
+  "hint": "",
   "layout": [
    ". . . . . .",
    ". . . . A .",
@@ -14589,7 +14506,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 180,
   "name": "Market Day",
-  "hint": "Here they come!",
+  "hint": "",
   "layout": [
    ". . . . . . .",
    ". ~ . . # A #",
@@ -14719,7 +14636,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 181,
   "name": "Pretender to the Throne",
-  "hint": "Same cat, different orders.",
+  "hint": "",
   "layout": [
    ". . . B . .",
    ". . . . ~ .",
@@ -14849,7 +14766,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 182,
   "name": "Wind in the Whiskers",
-  "hint": "Looks first, or route first? You decide.",
+  "hint": "",
   "layout": [
    ". . . # . . #",
    ". . . . . B .",
@@ -14999,7 +14916,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 183,
   "name": "Twin Princes",
-  "hint": "Take it one cat at a time.",
+  "hint": "",
   "layout": [
    "~ C . . . .",
    ". . . . # .",
@@ -15145,7 +15062,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 184,
   "name": "King Size",
-  "hint": "Where they split is the trick.",
+  "hint": "",
   "layout": [
    ". B . . . . .",
    ". . . . # C .",
@@ -15298,7 +15215,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 185,
   "name": "The Dragon Is Out",
-  "hint": "Everything you know. All at once.",
+  "hint": "",
   "layout": [
    ". . . . . . .",
    ". . . . . . .",
@@ -15458,7 +15375,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 186,
   "name": "Bellows and Whistles",
-  "hint": "Check the order twice.",
+  "hint": "",
   "layout": [
    ". # A . . # .",
    ". . . . . . B",
@@ -15611,7 +15528,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 187,
   "name": "Throne Away",
-  "hint": "Walking is not an option here.",
+  "hint": "",
   "layout": [
    ". ~ . . # . #",
    "# . . . . . .",
@@ -15758,7 +15675,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 188,
   "name": "Royal Decoy",
-  "hint": "After the copy, they go their own ways.",
+  "hint": "",
   "layout": [
    ". . . # . B .",
    ". # A . . . .",
@@ -15902,7 +15819,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 189,
   "name": "Shining Armour",
-  "hint": "Start with the fussiest box.",
+  "hint": "",
   "layout": [
    ". A . . . . .",
    ". . . . ~ . .",
@@ -16050,7 +15967,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 190,
   "name": "The Whole Army",
-  "hint": "Here they come!",
+  "hint": "",
   "layout": [
    ". . . . . . A",
    ". B # ~ # . .",
@@ -16201,7 +16118,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 191,
   "name": "Wizard's Shortcut",
-  "hint": "Some walls need a shortcut.",
+  "hint": "",
   "layout": [
    ". A . . . . .",
    ". . . . . . .",
@@ -16344,7 +16261,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 192,
   "name": "Crown Jewels",
-  "hint": "Twins, but make it fashion.",
+  "hint": "",
   "layout": [
    ". . . . A .",
    ". . . # . .",
@@ -16490,7 +16407,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 193,
   "name": "Good Knight",
-  "hint": "Every machine earns its place.",
+  "hint": "",
   "layout": [
    ". . . . . A .",
    ". . . # . . .",
@@ -16645,7 +16562,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 194,
   "name": "Heavy Is the Head",
-  "hint": "Read every order before you build.",
+  "hint": "",
   "layout": [
    ". . # . # A .",
    ". . . . . . .",
@@ -16792,7 +16709,7 @@ export const WORLD_GEN: LevelDef[] = [
  {
   "id": 195,
   "name": "Long Live the Kitty",
-  "hint": "Some cats can share a machine.",
+  "hint": "",
   "layout": [
    ". . . . . . .",
    ". . . . . . C",

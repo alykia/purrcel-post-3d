@@ -24,7 +24,7 @@ export const HAND_LEVELS: LevelDef[] = [
     {
         id: 1,
         name: 'Special Delivery',
-        hint: 'Get kitty to the box! Drag the Slide onto the floor.',
+        hint: 'Drag the Slide in front of kitty, then tap it to turn it to the box!',
         difficulty: 'easy',
         layout: [
             '. . . . .', //
@@ -33,9 +33,9 @@ export const HAND_LEVELS: LevelDef[] = [
             '. # . . .',
             '. . . A .',
         ],
-        doors: [{ side: 'left', at: 1, cats: [cat('white', 'medium')] }],
-        boxes: [{ id: 'A', wants: [W('white', 'medium')] }],
-        tray: [{ type: 'redirector', count: 1, dir: D }],
+        doors: [{ side: 'left', at: 1, cats: [cat('orange', 'medium')] }],
+        boxes: [{ id: 'A', wants: [W('orange', 'medium')] }],
+        tray: [{ type: 'redirector', count: 1 }],
         solution: [{ type: 'redirector', x: 3, y: 1, dir: D }],
     },
     {

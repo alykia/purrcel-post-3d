@@ -17,7 +17,7 @@ import { shade, shadowed, standInCrate, standInDest, standInProp, tint } from '.
 import { BOX_TAG_COLORS } from '../machineArt';
 import { sharedPiece } from './uiArt';
 
-type Behaviour = 'idle' | 'walk' | 'box' | 'hop';
+type Behaviour = 'idle' | 'walk' | 'box' | 'hop' | 'thrown';
 interface DCat {
     rig: CatRig;
     attrs: CatAttrs;
@@ -69,6 +69,13 @@ const GUESTS: Record<WorldId, { a: CatAttrs; beh: Behaviour }[]> = {
 
 const SIGNATURE: Record<WorldId, ComponentType> = { workshop: 'copycat', garden: 'fluff', bedtime: 'teleporter', space: 'antenna', gothic: 'converter', robots: 'robot', medieval: 'crown' };
 
+/**
+ * The title screen's show: a cat climbs on the Paw Launcher, gets bopped across the island, and
+ * comes straight back for another go. Where the launcher stands, where the cat lands (in island
+ * radii), and when things happen (s).
+ */
+const THROW = { from: [0.08, 0.5], to: [-0.44, 0.68], windup: 0.9, bop: 1.3, land: 2, back: 3, loop: 4.4 };
+
 /** The cloud over a locked island. */
 function cloudCover(R: number): THREE.Group {
     const g = new THREE.Group();
@@ -113,6 +120,8 @@ export class Diorama {
     readonly root = new THREE.Group();
     private cats: DCat[] = [];
     private machine: MachineObj | null = null;
+    /** Title screen only. */
+    private launcher: MachineObj | null = null;
     private cloud: THREE.Group;
     private cloudT = -1;
     private dest: THREE.Object3D;
@@ -166,23 +175,36 @@ export class Diorama {
         this.machine = new MachineObj(SIGNATURE[world.id], world);
         this.machine.root.position.set(-R * 0.52, 0.03, R * 0.12);
         this.root.add(this.machine.root);
+        if (extraGuests.some((g) => g.beh === 'thrown')) {
+            this.launcher = new MachineObj('launcher', world);
+            this.launcher.root.position.set(R * THROW.from[0] + 0.12, 0.03, R * THROW.from[1] - 0.04);
+            this.launcher.root.rotation.y = 0.5; // towards where the cat lands, and the player
+            this.root.add(this.launcher.root);
+        }
         shadowed(this.root);
         // cats
         const list = [...GUESTS[world.id], ...extraGuests];
         // spots on the island floor, clear of the machine, box, crate and prop
-        const SPOTS: [number, number][] = [
-            [0.12, 0.12],
-            [0.52, 0.42],
-            [-0.12, 0.62],
-            [0.6, 0.05],
-            [-0.6, 0.3],
-        ];
+        const SPOTS: [number, number][] = this.launcher
+            ? [
+                  [0.02, 0],
+                  [0.63, 0.42],
+                  [-0.12, 0.62],
+                  [-0.16, -0.38],
+              ]
+            : [
+                  [0.12, 0.12],
+                  [0.52, 0.42],
+                  [-0.12, 0.62],
+                  [0.6, 0.05],
+                  [-0.6, 0.3],
+              ];
         let spot = 0;
         list.forEach((g, i) => {
             const rig = new CatRig();
             this.root.add(rig.root);
             const [sx, sz] = g.beh === 'box' ? [0, 0] : SPOTS[spot++ % SPOTS.length];
-            this.cats.push({ rig, attrs: g.a, beh: g.beh, x: sx * R, z: sz * R, r: R * 0.28, phase: i * 2.1, seat: 0 });
+            this.cats.push({ rig, attrs: g.a, beh: g.beh, x: sx * R, z: sz * R, r: R * (this.launcher ? 0.18 : 0.28), phase: i * 2.1, seat: 0 });
         });
         this.cloud = cloudCover(R); // locked
         this.root.add(this.cloud);
@@ -208,6 +230,12 @@ export class Diorama {
         const R = this.R;
         this.clock = time;
         const pk = time - this.pokeAt;
+        const show = time % THROW.loop;
+        if (this.launcher) {
+            const { windup, bop } = THROW;
+            const busy = show > windup && show < bop ? { kind: 'windup' as const, u: (show - windup) / (bop - windup) } : show >= bop && show < bop + 0.35 ? { kind: 'bop' as const, u: (show - bop) / 0.35 } : null;
+            this.launcher.update({ type: 'launcher', dir: 2, busy, pair: 0 }, time, dt, this.world.theme.accent);
+        }
         if (this.machine) this.machine.update({ type: this.machine.type, dir: 0, busy: Math.sin(time * 0.8 + this.world.number) > 0.85 ? { kind: busyFor(this.machine.type), u: (Math.sin(time * 0.8 + this.world.number) - 0.85) / 0.15 } : null, color: 'orange', form: 'vampire', pair: 0 }, time, dt, this.world.theme.accent);
         if (this.cloudT >= 0) {
             this.cloudT += dt;
@@ -243,6 +271,8 @@ export class Diorama {
             let mood: Mood | null = null;
             let squash = 0;
             let inBox = false;
+            let air = false;
+            let rot = 0;
             if (c.beh === 'walk') {
                 // a little loop around its spot
                 const a = time * 0.55 + c.phase;
@@ -256,6 +286,24 @@ export class Diorama {
                 Y += k < 0.5 ? Math.sin((k / 0.5) * Math.PI) * 0.35 : 0;
                 squash = k > 0.5 && k < 0.62 ? 0.15 : 0;
                 mood = k < 0.5 ? 'happy' : null;
+            } else if (c.beh === 'thrown') {
+                const { from, to, bop, land, back, loop } = THROW;
+                const u = show < bop ? 0 : show < land ? (show - bop) / (land - bop) : show < back ? 1 : 1 - (show - back) / (loop - back);
+                X = (from[0] + (to[0] - from[0]) * u) * R;
+                Z = (from[1] + (to[1] - from[1]) * u) * R;
+                air = show >= bop && show < land;
+                if (air) {
+                    Y += Math.sin(u * Math.PI) * 0.85;
+                    rot = -Math.sin(u * Math.PI) * 0.45;
+                    mood = 'surprised';
+                } else if (show >= back) {
+                    heading = 1.2;
+                    walk = time * Math.PI * 4;
+                    bob = Math.abs(Math.sin(time * Math.PI * 2));
+                } else if (show >= land) {
+                    squash = 0.2 * Math.exp(-(show - land) * 5);
+                    mood = 'happy';
+                }
             } else if (c.beh === 'box') {
                 X = this.dest.position.x;
                 Z = this.dest.position.z - 0.04;
@@ -281,7 +329,7 @@ export class Diorama {
                 } else squash = 0.12;
             }
             c.rig.update(
-                { key: '', X, Y, Z, heading, attrs: c.attrs, bob, walk, mood, squash, rot: 0, alpha: 1, seed: c.phase, scale: 1, belly: 0, air: false, breathe: true, inBox, sleepy: inBox && this.world.dest === 'bed' },
+                { key: '', X, Y, Z, heading, attrs: c.attrs, bob, walk, mood, squash, rot, alpha: 1, seed: c.phase, scale: 1, belly: 0, air, breathe: true, inBox, sleepy: inBox && this.world.dest === 'bed' },
                 time,
                 dt,
             );
@@ -468,7 +516,7 @@ export class MenuStage {
         this.clear();
         const w = WORLDS[0];
         const d = new Diorama(w, 1.75, [
-            { a: { color: 'green', size: 'small', gear: ['antenna'] }, beh: 'hop' },
+            { a: { color: 'green', size: 'small', gear: ['antenna'] }, beh: 'thrown' },
             { a: { color: 'grey', size: 'small', form: 'robot' }, beh: 'idle' },
         ]);
         this.dioramas.push(d);

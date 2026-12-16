@@ -9,17 +9,17 @@ export const FAIL_MESSAGES: Record<FailKind, string[]> = {
     color: ['Wrong colour. Still adorable.', 'Customer ordered a different paint job.', 'Lovely fur. Wrong fur.'],
     tooSmall: ['Customer requested more chonk.', 'Too smol for this order!', 'Customer wanted a bigger unit.'],
     fluff: ['Wrong amount of floof.', 'Customer specified the fluff level.', 'Floof mismatch!'],
-    form: ['Wrong kind of cat entirely.', 'Customer ordered a different spooky.', 'Not enough vampurr.'],
+    form: ['Wrong kind of cat entirely.', 'Customer ordered a different kind of cat.', 'Great costume. Wrong costume.'],
     gear: ['Missing an accessory!', 'Customer asked for the full outfit.', 'Something is missing from this look.'],
-    tooBig: ['Too much chonk for this box!', 'This box was not rated for that chonk.', 'Over the chonk limit.'],
+    tooBig: ['Too much chonk for this {box}!', 'This {box} was not rated for that chonk.', 'Over the chonk limit.'],
     colorSize: ['Wrong cat. Still adorable.', 'Close... but this parcel is incorrect.', 'That is a cat. Just not THE cat.'],
-    overfull: ['Too many cats in one box!', 'The box is already full of cat.', 'This box has reached maximum cat.'],
-    wrongBox: ['Right cat, wrong box!', 'Delivered to the neighbours. Oops.', 'Wrong address, great cat.'],
-    bonk: ['Bonk. Kitty needs a better route.', 'Kitty met a crate. The crate won.', 'Bonk! Seeing little stars.'],
-    wet: ['Kitty refuses to get wet.', 'Absolutely not. That is water.', 'Puddle detected. Cat declined.'],
+    overfull: ['Too many cats in one {box}!', 'This {box} is already full of cat.', 'This {box} has reached maximum cat.'],
+    wrongBox: ['Right cat, wrong {box}!', 'Delivered to the neighbours. Oops.', 'Wrong address, great cat.'],
+    bonk: ['Bonk. Kitty needs a better route.', 'Kitty met a {crate}. The {crate} won.', 'Bonk! Seeing little stars.'],
+    wet: ['Kitty refuses to get wet.', 'Absolutely not. That is a paw hazard.', 'Wet paws detected. Cat declined.'],
     lost: ['That cat went somewhere creative.', 'Kitty has left the building.', 'Off on an unscheduled adventure.'],
     loop: ['Kitty is going in circles...', 'Round and round the cat goes.', 'Dizzy kitty. Break the loop!'],
-    missing: ['Close... but this parcel is incomplete.', 'The box is still waiting for a cat.', 'Order not complete. More cats!'],
+    missing: ['Close... but this parcel is incomplete.', 'This {box} is still waiting for a cat.', 'Order not complete. More cats!'],
 };
 
 export const SUCCESS_MESSAGES = ['Delivered!', 'Purrfect delivery!', 'Signed, sealed, delivered!', 'Parcel accepted!', 'Customer is purring!'];
@@ -34,6 +34,8 @@ export const HINT_CHAT = {
     tryAgain: ['That is all you get for now. Try something, then ask me again!', 'Poking me will not help. Press the paw!', 'Tap tap tap. I am a cat, not a doorbell.', 'New try first, new hint after. Cat rules.'],
     /** The last try went exactly like one that already earned a hint. */
     sameAgain: ['Kitty did exactly the same thing as before. Try another change!', 'I have seen this one already. Surprise me!'],
+    /** Asked again after changing the board, before trying it. */
+    changed: ['Ooh, you changed something! Press the paw and let me watch.'],
     /** The spot of the last hint is filled. */
     didIt: ['You already used my last hint. Clever kitty!'],
     /** The board works already. */
@@ -42,42 +44,78 @@ export const HINT_CHAT = {
     none: ['I am all out of hints. I believe in you, though!', 'No hints left. I could offer you a hairball?', 'My hint jar is empty. Your turn, genius!', 'That was everything I know. I am just a cat.'],
 };
 
-/** "a Slide", "an Antenna Machine". */
-const a = (name: string) => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`;
-
-/** The hints themselves. Names are machine names or delivery spots ("box A"); never call the player's idea wrong. */
+/**
+ * The hints themselves (web/hints.ts picks them). Short, plain words, one idea at a time; every name
+ * is the one the player sees in this world. Box names come in ready ("box A", "the picnic basket").
+ */
 export const HINT_LINES = {
-    // 1. what went wrong
-    noPaint: (m: string) => `The ${m} had no colour picked, so nothing happened. Tap it!`,
-    noSpell: (m: string) => `The ${m} had no spell picked, so nothing happened. Tap it!`,
-    bonk: (over: boolean) => `Kitty got stuck on this crate. Turn it sooner${over ? ', or find a way over' : ''}!`,
-    wet: (over: boolean) => `Kitty will not swim. Turn it before this puddle${over ? ', or find a way over' : ''}!`,
-    lost: 'Kitty wandered off the board here. Something should stop it sooner!',
-    loop: 'Kitty keeps going round in circles here. It needs a way out!',
-    overfull: (box: string) => `One cat too many went to ${box}. Send the extra one somewhere else!`,
-    tooFew: (want: number, got: number) => `The orders want ${want} cats, but I only counted ${got}. Can you make more?`,
-    waiting: (box: string) => `Good start! But ${box} still wants more cats.`,
-    nobody: (box: string) => `Nobody came to ${box}. It looks so lonely!`,
-    wrongBox: (box: string) => `Lovely cat, wrong address. That one belongs in ${box}!`,
-    looks: (box: string, want: string, got: string, more: boolean) => `The cat for ${box} should be ${want}, not ${got}.${more ? ' And that is just for a start!' : ''}`,
-    // 2. which machine
-    extra: 'Everything you need is there. One machine is just in the way!',
-    turn: (m: string) => `So close! Try turning ${m}.`,
-    recolour: (m: string) => `So close! Try another colour on ${m}.`,
-    respell: (m: string) => `So close! Try another spell on ${m}.`,
-    move: (m: string) => `Nearly! Try ${m} on a different tile.`,
-    swap: (m: string, other: string) => `Nearly! What if ${m} was ${a(other)} instead?`,
-    addOne: (m: string) => `I like it! Just one thing missing: ${a(m)}.`,
-    addMore: (m: string, n: number) => `I like where this is going! ${n} more to add, and one is ${a(m)}.`,
-    tryMachine: (m: string) => `I would try ${a(m)} next.`,
-    elsewhere: (m: string) => `In my version, ${a(m)} sits somewhere else.`,
+    noPaint: (m: string) => `The ${m} has no colour yet. Tap it and pick one!`,
+    noSpell: (m: string) => `The ${m} has no look yet. Tap it and pick one!`,
+    // 1. what goes wrong...
+    bonk: (crate: string) => `The cat bumps into this ${crate}.`,
+    wet: (puddle: string) => `The cat can't walk through the ${puddle}.`,
+    splash: (puddle: string) => `The cat lands in the ${puddle}.`,
+    lost: 'The cat walks off the edge here.',
+    flewOff: 'The cat flies off the board here.',
+    loop: 'The cat goes round and round here.',
+    overfull: (box: string) => `${box} gets one cat too many.`,
+    wrongBox: (home: string, here: string) => `This cat belongs in ${home}, not in ${here}.`,
+    tooFew: (want: number, got: number) => `${want} cats are wanted, but there ${got === 1 ? 'is only 1' : `are only ${got}`}.`,
+    waiting: (box: string) => `${box} is still waiting for a cat.`,
+    looks: (box: string, want: string, got: string) => `${box} wants ${want}${got === 'not' ? '' : got ? `, but this one is ${got}` : ''}.`,
+    // ...and what the cat needs
+    needSooner: 'Make it turn before it gets there!',
+    needRoute: 'Make it turn somewhere on the way!',
+    needOver: 'Find a way to get it over!',
+    needThrow: 'Try sending it through the air!',
+    needPortal: 'It needs a shortcut!',
+    needCopy: 'Make a copy on the way!',
+    needSplit: 'Split it into two cats before that!',
+    needPaint: 'Give it a new colour on the way!',
+    needBig: 'Make it bigger on the way!',
+    needSmall: 'Make it smaller on the way!',
+    needFluff: 'Make it fluffy on the way!',
+    needForm: 'Change it on the way!',
+    needDress: 'Dress it up on the way!',
+    needRobot: 'Magnets only throw robot cats!',
+    needWings: 'With wings, it could fly across!',
+    needTurn: (m: string) => `Check which way your ${m} points!`,
+    needColour: (m: string) => `Check the colour on your ${m}!`,
+    needLook: (m: string) => `Check the look you picked on your ${m}!`,
+    needMove: (m: string) => `Try your ${m} on another tile!`,
+    needRemove: (m: string) => `Do you really need that ${m}?`,
+    // 2. which machine, and what for
+    use: (m: string, purpose: string) => `Use ${m} ${purpose}.`,
+    move: (m: string, purpose: string) => `Move ${m} to another tile ${purpose}.`,
+    turn: (m: string, way: string) => `So close! Turn ${m} so it points ${way}.`,
+    turnCopy: (m: string, ways: string) => `So close! Turn ${m} so the cats leave ${ways}.`,
+    set: (m: string, what: string) => `So close! Set ${m} to ${what}.`,
+    swap: (m: string, other: string, purpose: string) => `Swap this ${m} for ${other} ${purpose}.`,
+    remove: (m: string, mover: boolean) => `Take ${m} off this tile. ${mover ? 'It sends the cat the wrong way' : 'The cat does not need it here'}.`,
+    portals: (m: string, who: string) => `Use the ${m}s as a shortcut: ${who} walks into one and comes out of the other.`,
+    portalMove: (m: string) => `Try ${m} on another tile. The cat has to reach one and come out near its goal.`,
     // 3. where
-    row: (m: string) => `Try ${a(m)} somewhere in this row.`,
-    spot: (m: string) => `In my version, ${a(m)} goes on the glowing spot.`,
-    spotTaken: (m: string, there: string) => `In my version, ${a(m)} goes where the ${there} is.`,
-    spotSame: (m: string) => `In my version, the ${m} here is set another way.`,
-    /** A hint repeated after the board changed. */
-    again: (hint: string) => `Last time I said: ${hint}`,
-    /** Out of hints, but it did watch the new try. */
-    outBut: (why: string) => `No hints left, but I did see this: ${why[0].toLowerCase()}${why.slice(1)}`,
+    here: (m: string, purpose: string) => `Put ${m} here ${purpose}.`,
+    portalIn: (m: string) => `Put one ${m} here, so the cat walks in.`,
+    portalOut: (m: string) => `The other ${m} goes here: this is where the cat comes out.`,
+    /** Out of hints, but it can still say what it sees. */
+    outBut: (why: string) => `No hints left, but look: ${why[0].toLowerCase()}${why.slice(1)}`,
 };
+
+/** The guided first level (web/tour.ts): one short line per thing to know. */
+export const TOUR_LINES = {
+    skip: 'Skip',
+    cat: 'This kitty comes in here. Tap it to say hi!',
+    shelf: 'The shelf shows every cat that comes in. Here it is again!',
+    goal: 'Bring kitty to this box. The bubble shows which cat it wants!',
+    drag: 'Kitty only walks straight on! Drag the Slide to this tile.',
+    move: 'Almost! Drag the Slide onto this tile.',
+    select: 'Tap your Slide to see its buttons.',
+    rotate: 'This button turns it. Point it down, to the box!',
+    flip: 'And this one flips it around. Try it!',
+    turn: 'Now point it down again, to the box!',
+    go: 'All ready! Press the paw and off kitty goes!',
+};
+
+/** After the first try that goes wrong: who to ask. */
+export const BULB_LINE = 'Stuck? Change something and try again, or tap the light bulb for a hint!';

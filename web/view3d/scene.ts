@@ -19,6 +19,7 @@ import { DestKind, WorldDef } from '../../scripts/DATA_Worlds';
 import { Dir, DX, DY } from '../../scripts/SIM_Types';
 import { ComponentType } from '../../scripts/DATA_Components';
 import { model, namedRoot, onModelLoaded } from './assets';
+import { Visitors } from './visitors';
 import { CloseUp, CloseUpSpec } from './closeUp';
 import { CatPose, CatRig } from './catRig';
 import { MachineObj, MachineState } from './machines';
@@ -32,6 +33,8 @@ export interface Mapping {
     oy: number;
     Sx: number;
     Sy: number;
+    /** Page y of the free strip under the toolbox. */
+    low?: number;
 }
 
 export interface Machine3D extends MachineState {
@@ -120,8 +123,7 @@ export class View3D {
     private alarm = 0;
     private alarmAt = 0;
     private motes: THREE.Points | null = null;
-    /** The garden's butterflies: each wanders around its own spot on the hedge. */
-    private butterflies: { o: THREE.Object3D; wings: [THREE.Object3D | null, THREE.Object3D | null]; x: number; z: number; seed: number }[] = [];
+    private visitors: Visitors | null = null;
     private dirty = true;
     private ready = false;
     private shake = 0;
@@ -443,24 +445,20 @@ export class View3D {
         if (!propNames.length && w.id === 'workshop') for (const o of model('workshop-kit')?.scene.children ?? []) if (o.name.startsWith('prop_')) propNames.push(o.name);
         dressWorld(this.static3d, w, W, D, fromKit, propNames);
 
-        // butterflies around the edges, never over the middle of the board
-        this.butterflies = [];
-        const own = model(`${w.id}-kit`);
-        const spots: [number, number, string][] = [
-            [-W / 2 + 0.2, -D / 2 - 0.5, '#ffd23f'],
-            [W / 2 - 0.5, -D / 2 - 0.8, '#ff9cc2'],
-            [W / 2 + 0.35, -D * 0.12, '#ffffff'],
-            [-W / 2 - 0.4, D * 0.2, '#ff9cc2'],
-            [W * 0.2, D / 2 + 0.65, '#ffd23f'],
-        ];
-        spots.forEach(([x, z, color], i) => {
-            const o = (own ? namedRoot(own, 'butterfly') : null)?.clone(true);
-            if (!o) return;
-            tint(o, 'tint_wing', color);
-            o.scale.setScalar(0.85);
-            this.static3d.add(onPass(o, PASS_TOP));
-            this.butterflies.push({ o, wings: [o.getObjectByName('wing_L') ?? null, o.getObjectByName('wing_R') ?? null], x, z, seed: i * 2.4 });
-        });
+        // little life around the edges
+        const low = this.pageToWorld(this.vw / 2, this.map.low ?? this.vh - 90).z;
+        this.visitors = new Visitors(
+            w.id,
+            {
+                W,
+                D,
+                elev: this.elev,
+                side: (this.vw / this.k - W) / 2 - 0.25,
+                low: Math.max(low, D / 2 + 1),
+            },
+            tint,
+        );
+        this.static3d.add(onPass(this.visitors.root, w.id === 'garden' ? PASS_TOP : PASS_BOARD));
 
         // floating motes / stars
         const N = 70;
@@ -581,18 +579,7 @@ export class View3D {
         const { time, dt } = f;
         // grid
         if (this.gridMesh) (this.gridMesh.material as THREE.MeshBasicMaterial).opacity = Math.min(1, f.grid * 0.42);
-        for (const f of this.butterflies) {
-            const t = time * 0.55 + f.seed * 3;
-            const at = (u: number) => ({ x: f.x + Math.sin(u) * 0.34 + Math.sin(u * 0.43 + f.seed) * 0.2, z: f.z + Math.cos(u * 0.8) * 0.3 });
-            const p = at(t);
-            const q = at(t + 0.08);
-            f.o.position.set(p.x, 0.62 + Math.sin(t * 2.3) * 0.14, p.z);
-            f.o.rotation.y = -Math.atan2(q.z - p.z, q.x - p.x);
-            // flap, flap, glide
-            const flap = Math.sin(time * 17 + f.seed) * (0.35 + 0.4 * Math.max(0, Math.sin(t * 1.7))) + 0.35;
-            if (f.wings[0]) f.wings[0].rotation.x = flap;
-            if (f.wings[1]) f.wings[1].rotation.x = -flap;
-        }
+        this.visitors?.update(time, this.reducedMotion ? dt * 0.5 : dt);
         // motes drift
         if (this.motes) {
             this.motes.rotation.y = Math.sin(time * 0.05) * 0.05;
@@ -780,7 +767,7 @@ export class View3D {
     }
 
     /** The win moment over the board (null = none). */
-    private closeUp: CloseUp | null = null;
+    closeUp: CloseUp | null = null;
     showCloseUp(spec: CloseUpSpec | null): void {
         this.closeUp?.dispose();
         this.closeUp = spec ? new CloseUp(spec, this.reducedMotion) : null;

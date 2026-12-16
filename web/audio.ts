@@ -608,30 +608,53 @@ export class Sfx {
     /** Contented purr (cats tucked into bed). */
     purr(): void {
         if (!this.ok('purr', 0.5)) return;
-        const ctx = this.ctx!;
+        this.purring(1, 0.22, 0.9);
+    }
+
+    private purrBuf: AudioBuffer | null = null;
+    private purrNow: { src: AudioBufferSourceNode; g: GainNode } | null = null;
+
+    /**
+     * A cat being petted: call it for as long as the hand is there. The purr swells, rolls on with
+     * every breath, and dies away by itself `hold` seconds after the last call.
+     */
+    purring(size = 1, gain = 0.6, hold = 0.45): void {
+        if (this.muted || !this.ctx || !this.master) return;
+        const ctx = this.ctx;
         const t = ctx.currentTime;
-        const o = ctx.createOscillator();
-        const lfo = ctx.createOscillator();
-        const lg = ctx.createGain();
-        const g = ctx.createGain();
-        o.type = 'sawtooth';
-        o.frequency.value = 52;
-        lfo.frequency.value = 24;
-        lg.gain.value = 0.5;
-        const f = ctx.createBiquadFilter();
-        f.type = 'lowpass';
-        f.frequency.value = 380;
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.exponentialRampToValueAtTime(0.12, t + 0.15);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
-        const am = ctx.createGain();
-        am.gain.value = 0.5;
-        lfo.connect(lg).connect(am.gain);
-        o.connect(f).connect(am).connect(g).connect(this.master!);
-        o.start(t);
-        lfo.start(t);
-        o.stop(t + 1.25);
-        lfo.stop(t + 1.25);
+        if (!this.purrNow) {
+            this.purrBuf ??= purrLoop(ctx);
+            const src = ctx.createBufferSource();
+            src.buffer = this.purrBuf;
+            src.loop = true;
+            const g = ctx.createGain();
+            g.gain.value = 0;
+            src.connect(g).connect(this.master);
+            const me = { src, g };
+            src.onended = () => {
+                src.disconnect();
+                g.disconnect();
+                if (this.purrNow === me) this.purrNow = null;
+            };
+            src.start();
+            this.purrNow = me;
+        }
+        const { src, g } = this.purrNow;
+        // a small cat purrs faster and higher
+        src.playbackRate.setTargetAtTime([1.2, 1, 0.84][size] ?? 1, t, 0.05);
+        g.gain.cancelScheduledValues(t);
+        g.gain.setTargetAtTime(gain, t, 0.14);
+        g.gain.setTargetAtTime(0, t + hold, 0.3);
+        src.stop(t + hold + 2);
+    }
+
+    /** Stop purring now (the cats are gone). */
+    hush(): void {
+        if (!this.purrNow || !this.ctx) return;
+        const t = this.ctx.currentTime;
+        this.purrNow.g.gain.cancelScheduledValues(t);
+        this.purrNow.g.gain.setTargetAtTime(0, t, 0.08);
+        this.purrNow.src.stop(t + 0.6);
     }
 
     /** A world opens: rising arpeggio with a shimmering tail. */
@@ -700,4 +723,59 @@ export class Sfx {
         };
         src.start(t, Math.random() * Math.max(0, 1 - dur), dur);
     }
+}
+
+/**
+ * Two breaths of purring, made the way a cat makes it: the throat snaps open some 25 times a second,
+ * each time a little puff of air that rings in the chest and the mouth. Breathing in is quicker,
+ * higher and softer; breathing out is slower and deeper. It is silent between breaths, so it loops.
+ */
+function purrLoop(ctx: BaseAudioContext): AudioBuffer {
+    const sr = ctx.sampleRate;
+    const breaths = [
+        { secs: 0.95, beat: 27, loud: 0.62, bright: 1.15 },
+        { secs: 1.3, beat: 23.5, loud: 1, bright: 1 },
+        { secs: 1.02, beat: 26.4, loud: 0.66, bright: 1.12 },
+        { secs: 1.22, beat: 23, loud: 0.95, bright: 0.97 },
+    ];
+    const gap = 0.07;
+    const out = ctx.createBuffer(1, Math.ceil(breaths.reduce((n, b) => n + b.secs + gap, 0) * sr), sr);
+    const y = out.getChannelData(0);
+    let from = 0;
+    for (const b of breaths) {
+        const n = Math.floor(b.secs * sr);
+        const puffs = new Float32Array(n);
+        for (let t = 0.01; t < b.secs - 0.03; t += (1 / b.beat) * (0.96 + Math.random() * 0.08)) {
+            const at = Math.floor(t * sr);
+            const power = 0.8 + Math.random() * 0.35;
+            // a soft snap, then air
+            for (let i = 0; i < sr * 0.03 && at + i < n; i++) {
+                const s = i / sr;
+                puffs[at + i] += power * (Math.exp(-s / 0.0012) * 0.9 + (Math.random() * 2 - 1) * Math.min(1, s / 0.002) * Math.exp(-s / 0.008) * 0.5);
+            }
+        }
+        // chest, throat and mouth (enough throat that a phone's small speaker still purrs)
+        for (const [freq, width, gain] of [[130, 70, 0.5], [290, 110, 1], [560, 180, 0.95], [1050, 340, 0.36], [2300, 900, 0.08]]) {
+            const r = Math.exp((-Math.PI * width) / sr);
+            const w = (2 * Math.PI * freq * b.bright) / sr;
+            const c = 2 * r * Math.cos(w);
+            const level = (1 - r) * Math.sin(w) * gain;
+            let y1 = 0;
+            let y2 = 0;
+            for (let i = 0; i < n; i++) {
+                const v = (puffs[i] - (i ? puffs[i - 1] * 0.97 : 0)) * level + c * y1 - r * r * y2;
+                y2 = y1;
+                y1 = v;
+                const u = i / n;
+                // the breath swells and fades
+                y[from + i] += v * b.loud * Math.min(1, u / 0.18) * Math.min(1, (1 - u) / 0.22);
+            }
+        }
+        from += n + Math.floor(gap * sr);
+    }
+    let sum = 0;
+    for (const v of y) sum += v * v;
+    const k = 0.17 / Math.sqrt(sum / y.length);
+    for (let i = 0; i < y.length; i++) y[i] = 0.9 * Math.tanh((y[i] * k) / 0.9);
+    return out;
 }

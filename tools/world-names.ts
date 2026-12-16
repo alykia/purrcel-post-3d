@@ -231,18 +231,3 @@ export const WORLD_NAMES: Record<WorldId, NameEntry[]> = {
         'Tall Tower',
     ],
 };
-
-/** Extra one-line hints by template, on top of TEMPLATE_HINTS, so 195 levels do not repeat a handful. */
-export const EXTRA_HINTS: Partial<Record<TemplateId, string[]>> = {
-    directional: ['Which way to the door?', 'Trace the route with your finger first.', 'A straight line is overrated.'],
-    obstacle: ['There is a gap. There is always a gap.', 'Work backwards from the box.', 'Mind the corners.'],
-    transform: ['A new look before the trip.', 'What does the order say, exactly?', 'One makeover at a time.'],
-    duplicate: ['Not enough cats? Make more.', 'Count the cats on the order.'],
-    branching: ['Each box has its own favourite.', 'After the copy, they go their own ways.', 'Who goes where?'],
-    specialize: ['Twins, but make it fashion.', 'Change one. Leave the other alone.', 'Where they split is the trick.'],
-    airborne: ['Walking is not an option here.', 'Mind where they land.', 'Too wet to walk. Go over.'],
-    teleport: ['In one side, out the other.', 'They come out facing the same way.', 'No door? Make one.'],
-    mixed: ['Looks first, or route first? You decide.', 'Every machine earns its place.', 'Try it, watch it, fix it.'],
-    chaos: ['So many paws.', 'One setup, lots of happy cats.', 'Sit back and watch this one.'],
-    combo: ['Start with the fussiest box.', 'One copy can save you a lot of work.', 'Take it one cat at a time.', 'A big one. No rush.'],
-};
