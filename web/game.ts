@@ -276,10 +276,18 @@ export class Game {
         }
     }
 
+    /** The sound button: music and sound effects off together, whatever the sliders say. */
+    private muted = false;
+    private volumes = '';
+
     private applySettings(): void {
         const s = this.prog.settings;
-        this.sfx.setVolume(s.sfx);
-        this.music.setVolume(s.music);
+        // moving a slider means wanting to hear it
+        const volumes = `${s.music} ${s.sfx}`;
+        if (volumes !== this.volumes) this.muted = false;
+        this.volumes = volumes;
+        this.sfx.setVolume(this.muted ? 0 : s.sfx);
+        this.music.setVolume(this.muted ? 0 : s.music);
         this.view.fx.reduced = s.effects === 'reduced';
         this.view.reducedMotion = s.effects === 'reduced';
         if (this.view.three) this.view.three.reducedMotion = s.effects === 'reduced';
@@ -398,7 +406,12 @@ export class Game {
     }
 
     private updateSoundIcon(): void {
-        $('btnSound').innerHTML = this.sfx.muted ? ICONS.soundOff : ICONS.soundOn;
+        const { music, sfx } = this.prog.settings;
+        const off = this.muted || (music <= 0 && sfx <= 0);
+        const b = $<HTMLButtonElement>('btnSound');
+        b.innerHTML = off ? ICONS.soundOff : ICONS.soundOn;
+        b.title = off ? 'Sound is off' : 'Sound is on';
+        b.setAttribute('aria-label', b.title);
     }
 
     /** Cats are drawn at their real proportions: size is half of what an order is about. */
@@ -1077,8 +1090,8 @@ export class Game {
         });
         $('btnSound').addEventListener('click', () => {
             this.sfx.unlock();
-            this.sfx.setMuted(!this.sfx.muted);
-            this.updateSoundIcon();
+            this.muted = !this.muted;
+            this.applySettings();
             this.sfx.tap();
         });
         // the bin sits on the machine, so dragging from it must drag the machine, not grab the bin
