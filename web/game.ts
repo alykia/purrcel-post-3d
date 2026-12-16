@@ -8,6 +8,7 @@ import { LevelDef, TrayItem } from '../scripts/DATA_Levels';
 import { CAMPAIGN_SIZE, usesSizes, WORLD_LEVELS, WORLD_START } from '../scripts/DATA_WorldLevels';
 import { machineName, WorldDef, WORLDS } from '../scripts/DATA_Worlds';
 import { View3D } from './view3d/scene';
+import type { OrderRow } from './view3d/orderView';
 import { loadModel, onModelLoaded } from './view3d/assets';
 import { MenuStage } from './view3d/dioramas';
 import { blit, FLUFF_ROOM, PEEK, Thumbs } from './view3d/thumbs';
@@ -137,6 +138,7 @@ export class Game {
             this.view.three = null;
         }
         void loadModel('mochi-cat');
+        void loadModel('spooky-cats');
         void loadModel('slide-v2');
         void loadModel('moments');
         void loadModel('workshop-kit').then(() => {
@@ -381,6 +383,7 @@ export class Game {
         this.view.pageY = cr.top;
         this.view.three?.layout(window.innerWidth, window.innerHeight, { ox: cr.left + this.view.ox, oy: cr.top + this.view.oy, Sx: this.view.Sx, Sy: this.view.Sy, low: $('controls').getBoundingClientRect().top + 20 });
         if (document.body.classList.contains('won')) this.view.three?.moveCloseUp(this.winSpot());
+        if (this.orderOf) this.view.three?.moveOrder(this.orderRows(this.orderOf));
         this.paintBox();
         const short = !this.wishes.length || this.wishS !== this.view.S ? this.buildWishes() : this.placeWishBubbles();
         if (short > 1 && roomTop < 80) return this.relayout(roomTop + short);
@@ -872,7 +875,9 @@ export class Game {
             pal.className = 'palette spells';
             if (!p.form) pal.classList.add('unset');
             for (const f of SPOOKY_FORMS) {
-                const b = btn(p.form === f ? ICONS.check : `<i class="spellFace">${SPELL_FACE[f]}</i>`, `Make a ${FORM_LABEL[f].toLowerCase()} cat`, () => this.setForm(p, f), `swatch spell sp-${f}`);
+                // the cat it makes, the chosen one ticked
+                const b = btn(`${this.thumbs?.ready ? '' : `<i class="spellFace">${SPELL_FACE[f]}</i>`}${p.form === f ? `<i class="spellOn">${ICONS.check}</i>` : ''}`, `Make a ${FORM_LABEL[f].toLowerCase()} cat`, () => this.setForm(p, f), `swatch spell sp-${f}`);
+                if (this.thumbs?.ready) b.prepend(this.catIcon({ color: 'white', size: 'medium', form: f }, 40));
                 b.style.setProperty('--sw', SPELL_HEX[f]);
                 b.classList.toggle('on', p.form === f);
                 b.setAttribute('aria-pressed', String(p.form === f));
@@ -1128,6 +1133,12 @@ export class Game {
         });
 
         this.canvas.addEventListener('pointerdown', (e) => this.onBoardDown(e));
+        $('order').addEventListener('close', () => this.closeOrder());
+        $('order').addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            // (not the second tap of a double tap)
+            if (performance.now() - this.orderAt > 250) this.closeOrder();
+        });
         window.addEventListener('pointermove', (e) => this.onMove(e));
         window.addEventListener('pointerup', (e) => this.onUp(e));
         window.addEventListener('pointercancel', () => this.cancelDrag());
@@ -1141,6 +1152,13 @@ export class Game {
             if (e.key !== 'Escape') return;
             if (!$('pause').classList.contains('hidden')) $('btnResume').click();
             else this.screens.back();
+            return;
+        }
+        if (this.orderOf) {
+            if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') {
+                this.closeOrder();
+                e.preventDefault();
+            }
             return;
         }
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
@@ -1217,6 +1235,9 @@ export class Game {
             return;
         }
         const cell = this.view.cellAt(pt.x, pt.y, this.board);
+        // Tap a delivery spot, or its bubble where no machine is (or is about to be put) under it.
+        const goal = this.goalAt(pt, cell);
+        if (goal) return this.openOrder(goal);
         if (!cell) {
             this.selected = null;
             this.armed = null;
@@ -1240,6 +1261,65 @@ export class Game {
         if (this.armed) this.denyAt(cell.x, cell.y);
         this.selected = null;
         this.refreshUi();
+    }
+
+    /** The delivery spot being pointed at: its own tile, or its bubble. */
+    private goalAt(pt: { x: number; y: number }, cell: { x: number; y: number } | null): Board['boxes'][number] | null {
+        const at = cell && this.board.boxes.find((b) => b.x === cell.x && b.y === cell.y);
+        if (at) return at;
+        if (cell && (this.placements.some((p) => p.x === cell.x && p.y === cell.y) || (this.armed && this.canPlace(cell.x, cell.y, null)))) return null;
+        const x = pt.x - this.canvasOff.x;
+        const y = pt.y - this.canvasOff.y;
+        const w = this.wishes.find(({ at: r }) => r && x > r.x - 4 && x < r.x + r.w + 4 && y > r.y - 4 && y < r.y + r.h + 4);
+        return (w && this.board.boxes.find((b) => b.id === w.box)) ?? null;
+    }
+
+    /** The delivery spot whose cats are shown large (null = none). */
+    private orderOf: Board['boxes'][number] | null = null;
+    private orderAt = 0;
+
+    /** Shows the cats a delivery spot waits for, large, one row per kind, with their names. */
+    private openOrder(b: Board['boxes'][number]): void {
+        const el = $('order');
+        const sizes = this.showsSizes();
+        this.selected = null;
+        this.armed = null;
+        this.refreshUi();
+        this.orderOf = b;
+        this.orderAt = performance.now();
+        const name = this.world.destName;
+        $('orderTitle').textContent = this.board.boxes.length > 1 ? `${name[0].toUpperCase()}${name.slice(1)} ${b.id} wants` : `This ${name} wants`;
+        const rows = $('orderRows');
+        rows.innerHTML = '';
+        for (const w of b.wants) {
+            const row = document.createElement('div');
+            row.className = 'orderRow';
+            const stage = document.createElement('div');
+            stage.className = 'stage';
+            if (!this.view.three) for (let i = 0; i < w.count; i++) stage.appendChild(this.catFigure(w, 96, null));
+            const words = document.createElement('b');
+            words.textContent = nameCats(w, w.count, sizes);
+            row.append(stage, words);
+            rows.appendChild(row);
+        }
+        el.classList.remove('hidden');
+        document.body.classList.add('ordering');
+        el.focus({ preventScroll: true });
+        this.view.three?.showOrder({ world: this.world, tag: BOX_TAG_COLORS[b.index % BOX_TAG_COLORS.length], rows: this.orderRows(b) });
+        this.sfx.mrrp(2 - SIZES.indexOf(b.wants[0].size));
+    }
+
+    private orderRows(b: Board['boxes'][number]): OrderRow[] {
+        const stages = [...$('orderRows').querySelectorAll('.stage')].map((e) => e.getBoundingClientRect());
+        return b.wants.map((w, i) => ({ cat: { color: w.color, size: w.size, fluffy: w.fluffy, form: w.form, gear: w.gear }, count: w.count, x: stages[i].left, y: stages[i].top, w: stages[i].width, h: stages[i].height }));
+    }
+
+    private closeOrder(): void {
+        if (!this.orderOf) return;
+        this.orderOf = null;
+        $('order').classList.add('hidden');
+        document.body.classList.remove('ordering');
+        this.view.three?.showOrder(null);
     }
 
     /** Buzz + a short reason floating over a tile where a machine cannot go. */
@@ -1808,6 +1888,7 @@ export class Game {
     }
 
     private hideModals(): void {
+        this.closeOrder();
         $('win').classList.add('hidden');
         document.body.classList.remove('won');
         this.view.three?.showCloseUp(null);
@@ -2183,7 +2264,15 @@ export class Game {
  */
 const ICON_DIR: Dir = 0;
 
-const SPELL_HEX: Record<CatForm, string> = { vampire: '#c8324a', ghost: '#b9a8f0', skeleton: '#f3ead8', robot: '#6fb8e8' };
+/** "Grey ghost with wings", "3 fluffy white cats": how an order is read out. */
+function nameCats(w: CatAttrs, count: number, withSize: boolean): string {
+    const s = describeCat(w, withSize);
+    const [head, tail] = s.includes(' with ') ? [s.slice(0, s.indexOf(' with ')), s.slice(s.indexOf(' with '))] : [s, ''];
+    const noun = w.form ? head : `${head} cat`;
+    return count > 1 ? `${count} ${noun.toLowerCase()}s${tail}` : noun + tail;
+}
+
+const SPELL_HEX: Record<CatForm, string> = { vampire: '#c8324a', ghost: '#b9a8f0', skeleton: '#6d5488', robot: '#6fb8e8' };
 const SPELL_FACE: Record<CatForm, string> = { vampire: '🦇', ghost: '👻', skeleton: '💀', robot: '🤖' };
 
 /** Win card lines in each world's voice (the Workshop uses the classic parcel lines). */

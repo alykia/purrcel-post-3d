@@ -21,6 +21,7 @@ import { ComponentType } from '../../scripts/DATA_Components';
 import { model, namedRoot, onModelLoaded } from './assets';
 import { Visitors } from './visitors';
 import { CloseUp, CloseUpSpec } from './closeUp';
+import { OrderRow, OrderSpec, OrderView } from './orderView';
 import { CatPose, CatRig } from './catRig';
 import { MachineObj, MachineState } from './machines';
 import { sharedPiece } from './uiArt';
@@ -775,6 +776,26 @@ export class View3D {
             r.clearDepth();
             this.closeUp.render(r, this.vw, this.vh, time, dt);
         }
+        if (this.order) {
+            r.clearDepth();
+            this.order.render(r, this.vw, this.vh, time, dt);
+            if (this.order.done) this.dropOrder();
+        }
+    }
+
+    /** A goal's cats shown large over the board (null = put them away). */
+    private order: OrderView | null = null;
+    showOrder(spec: OrderSpec | null): void {
+        if (!spec) return this.order?.close();
+        this.dropOrder();
+        this.order = new OrderView(spec, this.reducedMotion);
+    }
+    moveOrder(rows: OrderRow[]): void {
+        this.order?.moveTo(rows);
+    }
+    private dropOrder(): void {
+        this.order?.dispose();
+        this.order = null;
     }
 
     /** The win moment over the board (null = none). */

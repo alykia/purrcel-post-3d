@@ -6,9 +6,11 @@
  *   - Fur colour comes from a mask (R stripes, G cream belly, B pink ears / pads) mixed with the
  *     cat's palette in the shader, so one material per colour / form serves every cat.
  *   - Expressions swap the face texture to another cell of the 4x4 face atlas.
- *   - Forms: robot (brushed metal, glowing eyes), ghost (pale, glowing), skeleton (dark with
- *     bone-white markings), vampire (fangs, rosy eyes). Gear (antennas, wings, cloak, armour,
- *     crown) hangs off the attachment empties.
+ *   - Forms: robot (brushed metal, glowing eyes). The spooky ones come from spooky-cats.glb: a ghost
+ *     is a floating sheet dyed in the coat colour, a skeleton is all bones with a scarf in the coat
+ *     colour (both have their own body, with the same part names), a vampire is the ordinary cat
+ *     with slicked-back hair, big fangs and a bow tie. Each has its own face atlas.
+ *     Gear (antennas, wings, cloak, armour, crown) hangs off the attachment empties.
  *   - Fluffy cats grow a real coat of fur over the same body (fur.ts).
  * Animation is all code: breathing, blinking, ear twitches, tail wag, waddle, belly slides,
  * squash on landing, limbs out in the air. Nothing here affects the simulation.
@@ -70,6 +72,8 @@ export const GEAR_SCALE: Record<Size, number> = { small: 0.74, medium: 1, large:
 const furCache = new Map<string, THREE.MeshStandardMaterial>();
 let maskTex: THREE.Texture | null = null;
 let atlasTex: THREE.Texture | null = null;
+/** Face atlases of the spooky cats (same cells as the ordinary one). */
+const spookyFaces: Partial<Record<CatForm, THREE.Texture>> = {};
 
 function linear(hex: string): THREE.Color {
     return new THREE.Color(hex);
@@ -77,7 +81,7 @@ function linear(hex: string): THREE.Color {
 
 /** Fur material for a colour and form (shared by every cat that looks like that). */
 function furMaterial(color: CatColor, form: CatForm | undefined): THREE.MeshStandardMaterial {
-    const key = `${color}|${form ?? ''}|${maskTex ? 1 : 0}`;
+    const key = `${color}|${form ?? ''}|${maskTex ? 1 : 0}|${form === 'vampire' && model('spooky-cats') ? 1 : 0}`;
     let m = furCache.get(key);
     if (m) return m;
     const pal = CAT_PALETTES[color];
@@ -134,7 +138,7 @@ function furMaterial(color: CatColor, form: CatForm | undefined): THREE.MeshStan
         pink = '#6a5a72';
         rough = 0.55;
         emissiveI = 0;
-    } else if (form === 'vampire') {
+    } else if (form === 'vampire' && !model('spooky-cats')) {
         const c = new THREE.Color(pal.fur).lerp(new THREE.Color('#e9e2f0'), 0.18);
         base = `#${c.getHexString()}`;
     }
@@ -165,9 +169,33 @@ function furMaterial(color: CatColor, form: CatForm | undefined): THREE.MeshStan
     return m;
 }
 
+/** The ghost's sheet and the skeleton's scarf, dyed in the cat's colour (shared). */
+const coatCache = new Map<string, THREE.MeshStandardMaterial>();
+function coatMaterial(color: CatColor, form: CatForm): THREE.MeshStandardMaterial {
+    const key = `${color}|${form}`;
+    let m = coatCache.get(key);
+    if (!m) {
+        m = new THREE.MeshStandardMaterial({ color: color === 'white' ? '#f8fbff' : CAT_PALETTES[color].fur, roughness: 0.6 });
+        m.name = 'tint_coat';
+        if (color === 'white') {
+            // as for white fur: the warm sun would turn it beige
+            m.emissive.set('#eef3ff');
+            m.emissiveIntensity = form === 'ghost' ? 0.3 : 0.24;
+        }
+        coatCache.set(key, m);
+    }
+    return m;
+}
+
+/** Which body a cat has: ghosts and skeletons bring their own. */
+function bodyOf(form: CatForm | undefined): 'cat' | 'ghost' | 'bones' {
+    if (!model('spooky-cats')) return 'cat';
+    return form === 'ghost' ? 'ghost' : form === 'skeleton' ? 'bones' : 'cat';
+}
+
 /** Each cat gets its own face material (its own atlas cell); the atlas image is shared. */
-function faceMaterial(): THREE.MeshStandardMaterial {
-    const map = atlasTex ? atlasTex.clone() : null;
+function faceMaterial(atlas: THREE.Texture | null): THREE.MeshStandardMaterial {
+    const map = atlas ? atlas.clone() : null;
     if (map) {
         map.repeat.set(1, 1);
         map.needsUpdate = true;
@@ -194,6 +222,7 @@ function faceMaterial(): THREE.MeshStandardMaterial {
 
 /** Grab the shared textures from the loaded model (once). */
 function adoptTextures(): void {
+    adoptSpooky();
     if (maskTex && atlasTex) return;
     const g = model('mochi-cat');
     if (!g) return;
@@ -209,6 +238,19 @@ function adoptTextures(): void {
         if (mat.name === 'face' && mat.map && !atlasTex) atlasTex = mat.map;
     });
     furCache.clear();
+}
+
+function adoptSpooky(): void {
+    if (spookyFaces.ghost) return;
+    const g = model('spooky-cats');
+    g?.scene.traverse((o) => {
+        const mat = (o as THREE.Mesh).isMesh ? ((o as THREE.Mesh).material as THREE.MeshStandardMaterial) : null;
+        if (!mat?.map) return;
+        if (mat.name === 'face_ghost') spookyFaces.ghost = mat.map;
+        else if (mat.name === 'face_bones') spookyFaces.skeleton = mat.map;
+    });
+    const own = g?.userData.face as THREE.MeshStandardMaterial | null | undefined;
+    if (own?.map) spookyFaces.vampire = own.map;
 }
 
 // ---------------------------------------------------------------- rig
@@ -236,17 +278,19 @@ export class CatRig {
     private turn = new THREE.Group();
     /** Squash, breathe, bob. */
     private inner = new THREE.Group();
-    private variants = new Map<Size, Variant>();
+    private variants = new Map<string, Variant>();
     private cur: Variant | null = null;
-    private curSize: Size | null = null;
+    private curBody = '';
     private faceMat: THREE.MeshStandardMaterial;
+    /** One face material per atlas, made when first needed. */
+    private faces = new Map<string, THREE.MeshStandardMaterial>();
+    private floats = false;
     private attrsKey = '';
     private gearObjs: THREE.Object3D[] = [];
     private heading = 0;
     private blinkAt = 1 + Math.random() * 3;
     private twitchAt = 2 + Math.random() * 4;
     private twitchSide = 1;
-    private fangs: THREE.Object3D | null = null;
     private fluffy = false;
     /** Fur length: 0 = smooth, 1 = full coat (springs out when the cat turns fluffy). */
     private grow = 1;
@@ -261,14 +305,27 @@ export class CatRig {
         this.root.add(this.turn);
         this.turn.add(this.inner);
         adoptTextures();
-        this.faceMat = faceMaterial();
+        this.faceMat = this.faceFor(undefined);
     }
 
-    private build(size: Size): Variant {
-        let v = this.variants.get(size);
+    private faceFor(form: CatForm | undefined): THREE.MeshStandardMaterial {
+        adoptTextures();
+        const own = form && spookyFaces[form];
+        const key = own ? form : '';
+        let m = this.faces.get(key);
+        if (!m) {
+            m = faceMaterial(own || atlasTex);
+            this.faces.set(key, m);
+        }
+        return m;
+    }
+
+    private build(size: Size, kind: 'cat' | 'ghost' | 'bones'): Variant {
+        const key = `${kind}_${size}`;
+        let v = this.variants.get(key);
         if (v) return v;
-        const g = model('mochi-cat');
-        const src = g ? namedRoot(g, `cat_${size}`) : null;
+        const g = model(kind === 'cat' ? 'mochi-cat' : 'spooky-cats');
+        const src = g ? namedRoot(g, key) : null;
         const root = src ? src.clone(true) : standInCat(size);
         root.position.set(0, 0, 0);
         const p = (n: string) => findPart(root, n);
@@ -295,36 +352,42 @@ export class CatRig {
                 m.receiveShadow = false;
             }
         });
-        if (v.face) v.face.material = this.faceMat;
-        this.variants.set(size, v);
+        this.variants.set(key, v);
         return v;
     }
 
     /** Apply colour, size, form and gear (cheap when nothing changed). */
     setAttrs(a: CatAttrs): void {
-        const key = `${a.color}|${a.size}|${a.form ?? ''}|${(a.gear ?? []).join('+')}|${a.fluffy ? 1 : 0}`;
+        const key = `${a.color}|${a.size}|${a.form ?? ''}|${(a.gear ?? []).join('+')}|${a.fluffy ? 1 : 0}|${model('spooky-cats') ? 1 : 0}`;
         if (key === this.attrsKey) return;
         const first = this.attrsKey === '';
         this.attrsKey = key;
-        if (this.curSize !== a.size) {
+        const kind = bodyOf(a.form);
+        const spooky = !!model('spooky-cats');
+        if (this.curBody !== `${kind}_${a.size}`) {
             if (this.cur) this.inner.remove(this.cur.root);
-            this.cur = this.build(a.size);
-            this.curSize = a.size;
+            this.cur = this.build(a.size, kind);
+            this.curBody = `${kind}_${a.size}`;
             this.inner.add(this.cur.root);
         }
+        this.floats = kind === 'ghost';
         const v = this.cur!;
+        this.faceMat = this.faceFor(a.form);
+        if (v.face) v.face.material = this.faceMat;
         const fur = furMaterial(a.color, a.form);
         v.root.traverse((o) => {
             const m = o as THREE.Mesh;
             if (m.isMesh && m !== v.face && !(m.userData as { gear?: boolean }).gear) {
                 const mat = m.material as THREE.Material;
-                if (mat.name === 'fur' || (m.userData as { fur?: boolean }).fur || furCacheHas(mat)) m.material = fur;
+                if (mat.name === 'tint_coat') m.material = coatMaterial(a.color, a.form!);
+                else if (mat.name === 'fur' || (m.userData as { fur?: boolean }).fur || furCacheHas(mat)) m.material = fur;
             }
         });
         // face tint: gold eyes on dark fur, cyan on robots, rosy on vampires
         const u = (this.faceMat.userData as { u: { uTint: { value: THREE.Color }; uTintAmt: { value: number } } }).u;
         const dark = a.color === 'black' || a.form === 'skeleton';
-        u.uTintAmt.value = a.form === 'robot' || a.form === 'vampire' || a.form === 'ghost' || dark ? 1 : 0;
+        // (the spooky cats' own atlases are drawn in their colours)
+        u.uTintAmt.value = spooky && a.form && spookyFaces[a.form] ? 0 : a.form === 'robot' || a.form === 'vampire' || a.form === 'ghost' || dark ? 1 : 0;
         u.uTint.value.set(a.form === 'robot' ? '#6ff2ff' : a.form === 'vampire' ? '#ff4d6d' : a.form === 'ghost' ? '#7a6cff' : '#ffbe44');
         this.faceMat.emissive.set(a.form === 'robot' ? '#3fd8ff' : '#000000');
         this.faceMat.emissiveIntensity = a.form === 'robot' ? 0.9 : 0;
@@ -345,16 +408,31 @@ export class CatRig {
             put(g, slot);
             if (g === 'armour') put('helmet', 'head');
         }
-        this.fangs = a.form === 'vampire' ? put('fangs', 'face') : null;
+        if (a.form === 'vampire' && spooky) {
+            // hair, fangs and bow tie are modelled around each size of cat; a cloak has its own brooch
+            const src = namedRoot(model('spooky-cats')!, `vampire_${a.size}`);
+            if (src) {
+                const o = src.clone(true);
+                o.position.set(0, 0, 0);
+                o.traverse((n) => {
+                    n.userData.gear = true;
+                    if ((n as THREE.Mesh).isMesh) n.castShadow = true;
+                });
+                const tie = findPart(o, 'bowtie');
+                if (tie && a.gear?.includes('cloak')) tie.visible = false;
+                v.root.add(o);
+                this.gearObjs.push(o);
+            }
+        } else if (a.form === 'vampire') put('fangs', 'face');
         if (a.form === 'robot') put('robotBits', 'head');
-        if (a.form === 'ghost') put('ghostTail', 'neck');
+        if (a.form === 'ghost' && !spooky) put('ghostTail', 'neck');
         // the fluffy coat: grown on this cat's own parts, sprouting when it has just turned fluffy
         if (a.fluffy && !this.fluffy && !first) {
             this.grow = 0.1;
             this.growV = 0;
         }
-        this.fluffy = !!a.fluffy;
-        if (a.fluffy && !v.coat && maskTex) v.coat = growCoat(v, s);
+        this.fluffy = !!a.fluffy && kind === 'cat'; // (a sheet and bones grow no fur)
+        if (this.fluffy && !v.coat && maskTex) v.coat = growCoat(v, s);
         if (v.coat) {
             v.coat.visible = this.fluffy;
             // armour sits close to the body: shorter fur under it
@@ -396,6 +474,13 @@ export class CatRig {
         const bellyPitch = p.belly * 0.2;
         this.inner.rotation.set(bellyPitch - (p.tilt ?? 0) + (p.belly > 0 ? Math.abs(p.rot) * 0.6 : 0), 0, p.belly > 0 ? 0 : -p.rot * 0.9);
         if (p.inBox) this.inner.position.y -= 0.06;
+        if (this.floats) {
+            // a ghost hovers, bobbing and swaying, and leans into its flight instead of waddling
+            const calm = p.inBox ? 0.3 : 1;
+            this.inner.position.y += (0.1 + Math.sin(time * 2.6 + p.seed) * 0.025) * calm * p.scale;
+            this.inner.rotation.z += Math.sin(time * 1.9 + p.seed * 2) * 0.05 * calm;
+            if (p.walk !== 0 && !p.air) this.inner.rotation.x += 0.12;
+        }
         // limbs
         const rest = (o: THREE.Object3D | null) => {
             if (!o) return;
@@ -426,7 +511,7 @@ export class CatRig {
             if (v.footR) v.footR.rotation.x = -step * 0.6;
             if (v.pawL) v.pawL.rotation.x = -step * 0.45;
             if (v.pawR) v.pawR.rotation.x = step * 0.45;
-            this.inner.rotation.z += step * 0.06;
+            if (!this.floats) this.inner.rotation.z += step * 0.06;
         } else if (p.sleepy) {
             if (v.pawL) v.pawL.rotation.set(-0.3, 0, 0.3);
             if (v.pawR) v.pawR.rotation.set(-0.3, 0, -0.3);
@@ -487,8 +572,10 @@ export class CatRig {
 
     dispose(): void {
         for (const v of this.variants.values()) v.coat?.dispose();
-        this.faceMat.map?.dispose();
-        this.faceMat.dispose();
+        for (const m of this.faces.values()) {
+            m.map?.dispose();
+            m.dispose();
+        }
     }
 }
 

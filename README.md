@@ -54,7 +54,7 @@ own, add `map.mp3` and remove `map` from `SHARED` in `web/music.ts`.
 1. The card at the top shows the cats that come **IN** and what each box (**A**, **B**, ...) wants.
    Cats start at a door on the edge of the board or on a coloured cushion inside it (the arrow
    shows which way they set off). With several start spots, each cat on the card sits on its
-   spot's colour.
+   spot's colour. Not sure which cat a box wants? Tap the box, or its bubble, to see it up close.
 2. Drag machines from the tray anywhere on the floor (not on crates, puddles, boxes or the doorway).
    The machine floats above your finger; a red ghost means "can't go there", and why.
 3. Tap a placed machine to rotate, flip, recolour or remove it, or drag it somewhere else.
@@ -166,6 +166,7 @@ A level is solved when every box got exactly what it asked for and no cat went i
   `fur.ts` the fluffy coat,
   `machines.ts` machines, `gear.ts` accessories, `dioramas.ts` menu and map islands,
   `closeUp.ts` the winning cats up close (`web/petting.ts` lets the player pet them),
+  `orderView.ts` the cats a box wants, up close, with their names,
   `visitors.ts` each world's little life around the board (wind-up mouse, butterflies, sheep, rocket,
   bats, drone, baby dragon; models in `visitors.glb`),
   `thumbs.ts` 3D icons for the shelf, goal cats (fluffy ones extra furry) and tray, `uiArt.ts` the toolbox, shelf, level-grid

@@ -20,7 +20,10 @@ export function loadModel(name: string): Promise<GLTF | null> {
         p = new Promise<GLTF | null>((resolve) => {
             loader.load(
                 `${BASE}${name}.glb`,
-                (g) => {
+                async (g) => {
+                    // a face that no mesh in the file wears (the vampire's: it goes on the ordinary cat)
+                    const spare = g.scene.children.map((o) => (o.userData as { faceMaterial?: number }).faceMaterial).find((i) => i !== undefined);
+                    if (spare !== undefined) g.userData.face = await g.parser.getDependency('material', spare).catch(() => null);
                     done.set(name, g);
                     resolve(g);
                     for (const f of listeners) f();

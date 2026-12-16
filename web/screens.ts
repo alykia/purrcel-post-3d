@@ -272,6 +272,7 @@ export class Screens {
     back(): void {
         const open = (id: string) => !$(id).classList.contains('hidden');
         if (open('settings')) $('btnCloseSettings').click();
+        else if (open('order')) $('order').dispatchEvent(new Event('close'));
         else if (open('pause')) $('btnPauseWorld').click();
         else if (this.screen === 'game') $('btnLevels').click();
         else if (this.screen === 'credits') this.leaveCredits();

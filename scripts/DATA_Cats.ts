@@ -90,8 +90,8 @@ export function sameCat(a: CatAttrs, b: CatAttrs): boolean {
 
 export function describeCat(a: CatAttrs, withSize = true): string {
     const words: string[] = [];
-    if (a.fluffy) words.push('fluffy');
     if (withSize) words.push(SIZE_LABEL[a.size].toLowerCase());
+    if (a.fluffy) words.push('fluffy');
     words.push(COLOR_LABEL[a.color].toLowerCase());
     if (a.form) words.push(FORM_LABEL[a.form].toLowerCase());
     let s = words.join(' ');
