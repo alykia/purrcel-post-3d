@@ -1,14 +1,19 @@
 /**
- * The guided levels (the first one, and the Copycat's): the helper cat flies in, carries the machine
- * to its tile to show how dragging works, then points at the turn button and at the paw. While the
- * player places and turns the machine, everything else is greyed out.
+ * The guided levels (GUIDES in DATA_Messages.ts: the first one, and those of the trickier machines):
+ * the helper cat flies in, carries each machine to its tile to show where it goes, then points at the
+ * turn button or the colour to pick, and at the paw. While the player places and sets a machine,
+ * everything else is greyed out.
  *
  * It never stands in the way: only the spot to tap takes taps, everything else keeps working, and
- * what it says next is worked out from the board (`Tour.next`), so playing ahead is fine.
+ * what it says next is worked out from the board (`nextTask`), so playing ahead is fine, and so is any
+ * other way that works.
  * The game (web/game.ts) says where things are (TourHost); this file flies and talks.
  */
-import { Dir } from '../scripts/SIM_Types';
-import { TOUR_SKIP, TourLines } from '../scripts/DATA_Messages';
+import { COMPONENTS, Placement } from '../scripts/DATA_Components';
+import { Guide, TOUR_LINES, TOUR_SKIP } from '../scripts/DATA_Messages';
+import { Board } from '../scripts/SIM_Board';
+import { simulate } from '../scripts/SIM_Run';
+import { Cell } from '../scripts/SIM_Types';
 
 export interface Area {
     x: number;
@@ -17,17 +22,70 @@ export interface Area {
     h: number;
 }
 
-export type TourSpot = 'cat' | 'tray' | 'tile' | 'machine' | 'rotate' | 'paw';
+export type TourSpot = 'cat' | 'tray' | 'tile' | 'machine' | 'rotate' | 'pick' | 'paw';
+
+type Step = 'cat' | 'drag' | 'move' | 'select' | 'rotate' | 'pick' | 'go';
+
+/** One thing to do: which machine of the guide it is about, where that stands and where it should. */
+export interface Task {
+    step: Step;
+    part: number;
+    tile?: Cell;
+    machine?: Placement;
+}
+
+/**
+ * What is left to do on a guided level. `goals` is its solution; a machine on another tile counts as
+ * well placed when the level still works out with it there.
+ */
+export function nextTask(board: Board, goals: Placement[], mine: Placement[], selected: Placement | null): Task {
+    const works = (list: Placement[]) => simulate(board, list).outcome.success;
+    const last = goals.length - 1;
+    if (works(mine)) return { step: 'go', part: last, machine: mine[mine.length - 1] };
+    const same = (p: Placement, q: Placement) => p.type === q.type && (p.pair ?? 0) === (q.pair ?? 0);
+    const on = (p: Cell, q: Cell) => p.x === q.x && p.y === q.y;
+    const placed: (Placement | undefined)[] = goals.map((g) => mine.find((p) => same(p, g) && on(p, g)));
+    const spare = (g: Placement, not?: Placement) => mine.find((p) => same(p, g) && p !== not && !placed.includes(p));
+    goals.forEach((g, i) => {
+        const p = placed[i] ? undefined : spare(g);
+        if (!p) return;
+        const others = goals.flatMap((o, j) => (j === i ? [] : [{ ...o, x: placed[j]?.x ?? o.x, y: placed[j]?.y ?? o.y }]));
+        if (!others.some((o) => on(o, p)) && works([...others, { ...g, x: p.x, y: p.y }])) placed[i] = p;
+    });
+    for (let i = 0; i < goals.length; i++) {
+        const g = goals[i];
+        const p = placed[i];
+        if (!p) {
+            const stray = spare(g);
+            const inTheWay = mine.find((q) => q !== stray && on(q, g));
+            if (!inTheWay) return { step: stray ? 'move' : 'drag', part: i, tile: g, machine: stray };
+            // another machine stands here: that one first, to its own tile or just out of the way
+            const part = goals.findIndex((q, j) => !placed[j] && same(q, inTheWay));
+            const open = (c: Cell) => board.buildable(c.x, c.y) && !mine.some((q) => on(q, c));
+            const tiles = board.tiles.flatMap((row, y) => row.map((_, x) => ({ x, y })));
+            const tile = part >= 0 && open(goals[part]) ? goals[part] : tiles.find((c) => open(c) && !goals.some((q) => on(q, c)));
+            return { step: 'move', part: Math.max(0, part), tile, machine: inTheWay };
+        }
+        const turns = COMPONENTS[p.type].rotations;
+        const turn = !!turns && p.dir % turns !== g.dir % turns;
+        if (turn || p.color !== g.color || p.form !== g.form) return { step: selected !== p ? 'select' : turn ? 'rotate' : 'pick', part: i, machine: p };
+    }
+    return { step: 'go', part: last, machine: placed[last] };
+}
 
 export interface TourHost {
-    /** Where something is on the page (null: not on screen now). */
-    area(spot: TourSpot): Area | null;
+    /** What is left to do on the board. */
+    task(): Task;
+    /** Where something of this task is on the page (null: not on screen now). */
+    area(spot: TourSpot, task: Task): Area | null;
     /** What its words should not cover: the delivery spots, the waiting cat and its arrow. */
     scenery(): Area[];
-    /** The player's machine (the level has one), and whether it stands on the right tile. */
-    machine(): { right: boolean; dir: Dir; selected: boolean } | null;
-    /** Which way it must point. */
-    goalDir: Dir;
+    /** Nothing of the player's is on the board yet. */
+    untouched(): boolean;
+    /** What this world calls a machine of the guide. */
+    name(part: number): string;
+    /** It has arrows to turn (else a colour or a look to choose). */
+    turns(part: number): boolean;
     /** The player is dragging something. */
     dragging(): boolean;
     /** The board can be changed now (no run going on, no menu open). */
@@ -37,8 +95,8 @@ export interface TourHost {
     /** The helper cat looking to its left, and its pointing paw (null without 3D). */
     picture(px: number): HTMLCanvasElement;
     paw(): HTMLCanvasElement | null;
-    /** The machine as it lies in the toolbox. */
-    piece(dst: HTMLCanvasElement, px: number): void;
+    /** A machine of the guide as it lies in the toolbox. */
+    piece(dst: HTMLCanvasElement, px: number, part: number): void;
     whoosh(): void;
     /** Reduced effects: no flying about. */
     calm(): boolean;
@@ -46,14 +104,14 @@ export interface TourHost {
     done(skipped: boolean): void;
 }
 
-type Step = 'cat' | 'drag' | 'move' | 'select' | 'rotate' | 'go';
-
 /** What stays bright while the rest is greyed out. */
 const LIT: Partial<Record<Step, TourSpot[]>> = {
     drag: ['tray', 'tile'],
     move: ['machine', 'tile'],
     select: ['machine'],
     rotate: ['machine', 'rotate'],
+    // (the colours or looks sit where the turn button would)
+    pick: ['machine', 'rotate'],
 };
 
 const CAT = 74;
@@ -83,7 +141,7 @@ export class Tour {
     private ring = document.createElement('button');
     private hand = document.createElement('div');
     private piece = document.createElement('canvas');
-    private step: Step | null = null;
+    private task: Task | null = null;
     /** The kitty still has to be greeted. */
     private greet: boolean;
     /** Flying from -> to, `t` seconds in. */
@@ -96,8 +154,8 @@ export class Tour {
     private spark = 0;
     private over = false;
 
-    constructor(private host: TourHost, private lines: TourLines) {
-        this.greet = !!lines.cat;
+    constructor(private host: TourHost, private guide: Guide) {
+        this.greet = !!guide.cat;
         this.dim.id = 'tourDim';
         this.dim.append(this.grey);
         document.getElementById('app')!.append(this.dim);
@@ -130,7 +188,7 @@ export class Tour {
         const paw = this.host.paw();
         this.hand.replaceChildren(...(paw ? [paw] : []));
         this.hand.classList.toggle('plain', !paw);
-        this.host.piece(this.piece, PIECE);
+        this.host.piece(this.piece, PIECE, this.task?.part ?? 0);
     }
 
     /** Say it again (the bulb was pressed). */
@@ -155,19 +213,40 @@ export class Tour {
 
     /** Everything is in place: time to press the paw. */
     get ready(): boolean {
-        return this.step === 'go';
+        return this.task?.step === 'go';
     }
 
     /** What the player needs to hear now. */
-    private next(): Step {
-        const m = this.host.machine();
+    private next(): Task {
         // grabbed the machine already: no need for hellos
-        if (m || this.host.dragging()) this.greet = false;
-        if (this.greet) return 'cat';
-        if (!m) return 'drag';
-        if (!m.right) return 'move';
-        if (m.dir === this.host.goalDir) return 'go';
-        return m.selected ? 'rotate' : 'select';
+        if (!this.host.untouched() || this.host.dragging()) this.greet = false;
+        return this.greet ? { step: 'cat', part: 0 } : this.host.task();
+    }
+
+    private line({ step, part }: Task): string {
+        const { cat, parts, go } = this.guide;
+        const p = parts[part];
+        const name = this.host.name(part);
+        switch (step) {
+            case 'cat':
+                return cat ?? '';
+            case 'drag':
+                return p.drag;
+            case 'move':
+                return p.move ?? TOUR_LINES.move(name);
+            case 'select':
+                return p.select ?? (this.host.turns(part) ? TOUR_LINES.turn(name) : TOUR_LINES.choose(name));
+            case 'rotate':
+                return p.set ?? TOUR_LINES.rotate;
+            case 'pick':
+                return p.set ?? TOUR_LINES.pick;
+            case 'go':
+                return go;
+        }
+    }
+
+    private area(spot: TourSpot): Area | null {
+        return this.host.area(spot, this.task!);
     }
 
     /** Where the ring goes, and what the cat and its words must not cover. */
@@ -182,21 +261,23 @@ export class Tour {
             case 'go':
                 return { at: 'paw', keep: ['machine'] };
             default:
-                return { at: s, keep: s === 'rotate' ? ['machine'] : [] };
+                return { at: s, keep: s === 'rotate' || s === 'pick' ? ['machine', 'rotate'] : [] };
         }
     }
 
     private tap(): void {
-        if (!this.step || this.wait > 0 || !this.greet) return;
+        if (!this.task || this.wait > 0 || !this.greet) return;
         this.host.hello();
         this.wait = ANSWER;
         this.ring.classList.add('hit');
     }
 
     /** Start a step: new words, and off to its spot. */
-    private begin(s: Step): void {
-        this.step = s;
-        const line = this.lines[s] ?? '';
+    private begin(task: Task): void {
+        const s = task.step;
+        this.task = task;
+        const line = this.line(task);
+        this.host.piece(this.piece, PIECE, task.part);
         this.words.textContent = line;
         this.root.dataset.step = s;
         const tappable = s === 'cat';
@@ -212,8 +293,8 @@ export class Tour {
 
     /** Find the cat and its words a place beside the spot (also while the screen changes). */
     private place(fly: boolean): void {
-        const { at, keep } = this.target(this.step!);
-        const spot = this.host.area(at);
+        const { at, keep } = this.target(this.task!.step);
+        const spot = this.area(at);
         if (!spot) return;
         const bw = this.bubble.offsetWidth;
         const bh = this.bubble.offsetHeight;
@@ -221,7 +302,7 @@ export class Tour {
         const H = innerHeight;
         const cx = spot.x + spot.w / 2;
         const cy = spot.y + spot.h / 2;
-        const off = [...keep.flatMap((k) => this.host.area(k) ?? []), ...this.host.scenery()];
+        const off = [...keep.flatMap((k) => this.area(k) ?? []), ...this.host.scenery()];
         let best: { cost: number; cat: Area; says: Area } | null = null;
         for (const [dx, dy] of AROUND) {
             const x = clamp(cx + dx * (spot.w / 2 + CAT * 0.62) - CAT / 2, MARGIN, W - CAT - MARGIN);
@@ -262,9 +343,13 @@ export class Tour {
             this.wait -= dt;
             if (this.wait <= 0) this.greet = false;
         }
-        const s = this.next();
-        if (s !== this.step && (this.wait <= 0 || !this.greet)) this.begin(s);
-        else this.place(false);
+        const task = this.next();
+        const now = this.task;
+        if ((task.step !== now?.step || task.part !== now.part) && (this.wait <= 0 || !this.greet)) this.begin(task);
+        else {
+            this.task = task;
+            this.place(false);
+        }
         this.fly(dt);
         const busy = this.host.dragging();
         this.root.classList.toggle('busy', busy);
@@ -274,10 +359,10 @@ export class Tour {
 
     /** Cut the bright spots out of the grey. */
     private light(): void {
-        const lit = LIT[this.step!];
+        const lit = LIT[this.task!.step];
         if (!lit) return; // (it fades out as it was)
         const hole = ({ x, y, w, h }: Area, r: number) => `M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${2 * r - w}a${r} ${r} 0 0 1 ${-r} ${-r}v${2 * r - h}a${r} ${r} 0 0 1 ${r} ${-r}z`;
-        const spots = lit.flatMap((k) => this.host.area(k) ?? []);
+        const spots = lit.flatMap((k) => this.area(k) ?? []);
         const shape = `M0 0H${innerWidth}V${innerHeight}H0z` + spots.map((q) => hole(q, Math.min(22, q.w / 2, q.h / 2))).join('');
         if (shape !== this.shape) this.grey.setAttribute('d', (this.shape = shape));
     }
@@ -315,10 +400,11 @@ export class Tour {
 
     /** The ring on the spot, and the paw that taps it or drags the machine there. */
     private point(busy: boolean): void {
-        const spot = this.host.area(this.target(this.step!).at);
+        const { step } = this.task!;
+        const spot = this.area(this.target(step).at);
         const show = (el: HTMLElement, on: boolean) => el.classList.toggle('off', !on);
         show(this.ring, !!spot);
-        const start = this.step === 'drag' ? this.host.area('tray') : this.step === 'move' ? this.host.area('machine') : null;
+        const start = step === 'drag' ? this.area('tray') : step === 'move' ? this.area('machine') : null;
         show(this.piece, !!spot && !!start && !busy);
         show(this.hand, !!spot && !busy && this.wait <= 0 && this.t > FLIGHT * 0.6);
         if (!spot) return;

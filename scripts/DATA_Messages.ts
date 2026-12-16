@@ -3,6 +3,7 @@
  * -------------
  * Short, silly feedback lines. Several variants per situation; the game rotates through them.
  */
+import { levelIn as at } from './DATA_Worlds';
 import { FailKind } from './SIM_Run';
 
 export const FAIL_MESSAGES: Record<FailKind, string[]> = {
@@ -102,35 +103,100 @@ export const HINT_LINES = {
     outBut: (why: string) => `No hints left, but look: ${why[0].toLowerCase()}${why.slice(1)}`,
 };
 
-/** The guided levels (web/tour.ts): one short line per thing to do. */
-export interface TourLines {
+/** What the helper cat says about one machine of a guided level (web/tour.ts). */
+export interface TourPart {
+    drag: string;
+    /** It stands on the wrong tile. */
+    move?: string;
+    /** It has to be tapped before it can be turned or set. */
+    select?: string;
+    /** Turn it the right way, or tap the colour / the look the order asks for. */
+    set?: string;
+}
+
+/** A guided level: one short line per thing to do. Its machines are those of the level's solution, in order. */
+export interface Guide {
+    /** Remembered in the save once it has been shown. */
+    id: string;
+    level: number;
     /** Meet the cat first (only on the very first level). */
     cat?: string;
-    drag: string;
-    move: string;
-    select: string;
-    rotate: string;
+    parts: TourPart[];
     go: string;
 }
 
 export const TOUR_SKIP = 'Skip';
 
-export const SLIDE_TOUR: TourLines = {
-    cat: 'This kitty comes in here. Tap it to say hi!',
-    drag: 'Drag the Slide here to show kitty the way!',
-    move: 'Almost! Drag the Slide onto this tile.',
-    select: 'Tap your Slide to turn it.',
-    rotate: 'Tap this button to turn it down, to the box!',
-    go: 'All ready! Press the paw and off kitty goes!',
+/** For the parts that have no line of their own. */
+export const TOUR_LINES = {
+    move: (m: string) => `Almost! Drag the ${m} onto this tile.`,
+    turn: (m: string) => `Tap your ${m} to turn it.`,
+    choose: (m: string) => `Tap your ${m} to choose.`,
+    rotate: 'Tap this button until it points the right way!',
+    pick: 'Check the bubble: tap this one!',
 };
 
-export const COPYCAT_TOUR: TourLines = {
-    drag: 'New machine! The Copycat turns one cat into two. Drag it here!',
-    move: 'Almost! Drag the Copycat onto this tile.',
-    select: 'Tap your Copycat to turn it.',
-    rotate: 'Tap this button to turn it, so a cat goes to each box!',
-    go: 'Two boxes, two cats! Press the paw!',
-};
+/**
+ * Machines that need more than "put it in kitty's way": where they stand matters, they come in twos,
+ * they have something to choose, or they need each other. The others get by with the level's hint.
+ */
+export const GUIDES: Guide[] = [
+    {
+        id: 'slide',
+        level: at('workshop', 1),
+        cat: 'This kitty comes in here. Tap it to say hi!',
+        parts: [{ drag: 'Drag the Slide here to show kitty the way!', set: 'Tap this button to turn it down, to the box!' }],
+        go: 'All ready! Press the paw and off kitty goes!',
+    },
+    {
+        id: 'copycat',
+        level: at('workshop', 3),
+        parts: [{ drag: 'New machine! The Copycat turns one cat into two. Drag it here!', set: 'Tap this button to turn it, so a cat goes to each box!' }],
+        go: 'Two boxes, two cats! Press the paw!',
+    },
+    {
+        id: 'paint',
+        level: at('garden', 1),
+        parts: [{ drag: "New machine! The Paint Booth changes a cat's colour. Put it in kitty's way!", set: 'The basket wants an orange cat. Tap orange!' }],
+        go: 'In goes a white cat, out comes an orange one. Press the paw!',
+    },
+    {
+        id: 'portal',
+        level: at('bedtime', 6),
+        parts: [
+            { drag: "New machine! Dream Portals work in twos. Put the first one in kitty's way!" },
+            { drag: 'And the second one here: kitty comes out of it, still walking the same way!' },
+        ],
+        go: 'In one, out of the other! Press the paw!',
+    },
+    {
+        id: 'beam',
+        level: at('space', 4),
+        parts: [{ drag: 'New machine! The beam floats a cat up to 4 tiles, over goo too. Drag it here!' }],
+        go: 'Ready for take-off! Press the paw!',
+    },
+    {
+        id: 'converter',
+        level: at('gothic', 1),
+        parts: [{ drag: "New machine! The Converter brews three spooky looks. Put it in kitty's way!", set: 'The coffin wants a vampire cat. Tap the vampire!' }],
+        go: 'One vampire, coming right up! Press the paw!',
+    },
+    {
+        id: 'magnet',
+        level: at('robots', 3),
+        parts: [{ drag: 'New machine! The magnet throws cats 3 tiles, but only ROBOT cats. Drag it here!' }],
+        go: 'This kitty is a robot already, so off it flies. Press the paw!',
+    },
+    {
+        id: 'robotMagnet',
+        level: at('robots', 5),
+        parts: [
+            { drag: 'This kitty is no robot, so the magnet would ignore it. First, the Robot Converter!' },
+            { drag: 'Then the magnet, right after it. Now it has a robot to throw!' },
+        ],
+        go: 'Robot first, magnet second. Press the paw!',
+    },
+];
 
 /** After the first try that goes wrong: who to ask. */
 export const BULB_LINE = 'Stuck? Change something and try again, or tap the light bulb for a hint!';

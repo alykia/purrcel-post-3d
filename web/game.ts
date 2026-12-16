@@ -6,7 +6,7 @@ import { CatAttrs, CatColor, COLOR_LABEL, describeCat, SIZES } from '../scripts/
 import { COMPONENTS, ComponentType, isConfigurable, Placement, TIMING } from '../scripts/DATA_Components';
 import { LevelDef, TrayItem } from '../scripts/DATA_Levels';
 import { CAMPAIGN_SIZE, SIZES_FROM, WORLD_LEVELS, WORLD_START } from '../scripts/DATA_WorldLevels';
-import { levelIn, machineName, WorldDef, WORLDS } from '../scripts/DATA_Worlds';
+import { machineName, WorldDef, WORLDS } from '../scripts/DATA_Worlds';
 import { View3D } from './view3d/scene';
 import { loadModel, onModelLoaded } from './view3d/assets';
 import { MenuStage } from './view3d/dioramas';
@@ -15,11 +15,11 @@ import { BOX_TOP, loadUi, paintPaw, paintShelf, paintToolbox } from './view3d/ui
 import { Petting } from './petting';
 import { Avoid, bubbleArt, coverCost, placeWishes, Rect } from './wishes';
 import { Progress, worldFor } from './progress';
-import { Area, Tour, TourSpot } from './tour';
+import { Area, nextTask, Task, Tour, TourSpot } from './tour';
 import { applyTheme, Screens } from './screens';
 import { Music } from './music';
 import { CLASSIC_COLORS, FORM_LABEL, SPOOKY_FORMS, CatForm } from '../scripts/DATA_Cats';
-import { BULB_LINE, COPYCAT_TOUR, FAIL_MESSAGES, HINT_CHAT, HINT_LINES, SLIDE_TOUR, SUCCESS_MESSAGES, SUCCESS_SUBTITLES, TourLines } from '../scripts/DATA_Messages';
+import { BULB_LINE, FAIL_MESSAGES, Guide, GUIDES, HINT_CHAT, HINT_LINES, SUCCESS_MESSAGES, SUCCESS_SUBTITLES } from '../scripts/DATA_Messages';
 import { Board } from '../scripts/SIM_Board';
 import { Mood, SimEvent, SimResult, simulate } from '../scripts/SIM_Run';
 import { Dir, hash, opposite, rotCW, DX, DY } from '../scripts/SIM_Types';
@@ -166,9 +166,9 @@ export class Game {
             restartLevel: () => this.loadLevel(this.levelNo),
             currentLevel: () => this.levelNo,
             howToPlay: () => {
-                // the whole lesson again: the Slide now, the Copycat when its level comes
-                for (const n of [1, levelIn('workshop', 3)]) this.memory.delete(n);
-                this.prog.toured = this.prog.copycatShown = false;
+                // every lesson again: the Slide now, the other machines when their level comes
+                for (const g of GUIDES) this.memory.delete(g.level);
+                this.prog.guides.clear();
                 this.playLevel(1);
             },
         });
@@ -252,8 +252,8 @@ export class Game {
         this.prog.save();
         this.screens.showGame();
         this.loadLevel(n);
-        const guide = this.guideOf(n);
-        if (guide && !this.prog[guide.seen]) this.startTour(guide);
+        const guide = GUIDES.find((g) => g.level === n);
+        if (guide && !this.prog.guides.has(guide.id)) this.startTour(guide);
     }
 
     /** Back to the menus (placements on this level are kept in memory). */
@@ -1867,19 +1867,23 @@ export class Game {
         this.say(this.chat(this.hintsLeft() === 0 ? HINT_CHAT.none : rec.last ? HINT_CHAT.tryAgain : HINT_CHAT.tryFirst));
     }
 
-    /** The levels where the helper cat shows how it works (tour.ts), and whether it already has. */
-    private guideOf(n: number): { lines: TourLines; seen: 'toured' | 'copycatShown' } | null {
-        if (n === 1) return { lines: SLIDE_TOUR, seen: 'toured' };
-        if (n === levelIn('workshop', 3)) return { lines: COPYCAT_TOUR, seen: 'copycatShown' };
-        return null;
-    }
-
-    private startTour({ lines, seen }: { lines: TourLines; seen: 'toured' | 'copycatShown' }): void {
+    /** The helper cat shows how this level's machines work (tour.ts). */
+    private startTour(guide: Guide): void {
         this.hideTip();
         this.endTour();
-        const goal = this.level.solution[0];
+        const goals = this.level.solution;
         const white = { color: 'white', size: 'medium' } as CatAttrs;
-        const mine = () => this.placements.find((p) => !p.fixed) ?? null;
+        const mine = () => this.placements.filter((p) => !p.fixed);
+        const slot = (part: number) => this.level.tray.findIndex((t) => t.type === goals[part].type && (t.pair ?? 0) === (goals[part].pair ?? 0));
+        // (asked several times a frame: only worked out again when the board has changed)
+        let seen = '';
+        let task: Task | null = null;
+        const now = (): Task => {
+            const key = JSON.stringify([this.placements, this.selected && this.placements.indexOf(this.selected)]);
+            if (!task || key !== seen) task = nextTask(this.board, goals, mine(), this.selected);
+            seen = key;
+            return task;
+        };
         const tile = (x: number, y: number): Area => {
             const w = this.wrap.getBoundingClientRect();
             const r = this.tileRect(x, y);
@@ -1896,26 +1900,26 @@ export class Game {
             const r = this.canvas.getBoundingClientRect();
             return { x: r.left + c.x - S * 0.5, y: r.top + c.y - S * 0.74, w: S, h: S };
         };
-        const area = (spot: TourSpot): Area | null => {
+        const area = (spot: TourSpot, { part, tile: to, machine }: Task): Area | null => {
             switch (spot) {
                 case 'cat':
                     return cat();
                 case 'tray': {
                     // the machine, with its name and how many there are
-                    const parts = [...document.querySelectorAll('.trayCard :is(canvas, .name, .count)')].flatMap((el) => of(el, 5) ?? []);
+                    const parts = [...document.querySelectorAll(`.trayCard[data-item="${slot(part)}"] :is(canvas, .name, .count)`)].flatMap((el) => of(el, 5) ?? []);
                     if (!parts.length) return null;
                     const x = Math.min(...parts.map((r) => r.x));
                     const y = Math.min(...parts.map((r) => r.y));
                     return { x, y, w: Math.max(...parts.map((r) => r.x + r.w)) - x, h: Math.max(...parts.map((r) => r.y + r.h)) - y };
                 }
                 case 'tile':
-                    return tile(goal.x, goal.y);
-                case 'machine': {
-                    const p = mine();
-                    return p && tile(p.x, p.y);
-                }
+                    return to ? tile(to.x, to.y) : null;
+                case 'machine':
+                    return machine ? tile(machine.x, machine.y) : null;
                 case 'rotate':
                     return this.toolbar.classList.contains('hidden') ? null : of(this.toolbar);
+                case 'pick':
+                    return this.toolbar.classList.contains('hidden') ? null : of(this.toolbar.querySelector(goals[part].color ? `.sw-${goals[part].color}` : `.sp-${goals[part].form}`), 3);
                 case 'paw':
                     return of($('btnPlay'), 2);
             }
@@ -1923,18 +1927,18 @@ export class Game {
         document.body.classList.add('guided');
         this.tour = new Tour(
             {
+                task: now,
                 area,
                 scenery: () => [
                     cat(),
                     tile(door.x + DX[door.dir], door.y + DY[door.dir]),
                     ...this.board.boxes.map((b) => tile(b.x, b.y)),
+                    ...mine().flatMap((p) => (p === now().machine ? [] : tile(p.x, p.y))),
                     ...this.wishes.flatMap((w) => of(w.el) ?? []),
                 ],
-                machine: () => {
-                    const p = mine();
-                    return p && { right: p.x === goal.x && p.y === goal.y, dir: p.dir, selected: this.selected === p };
-                },
-                goalDir: goal.dir,
+                untouched: () => !mine().length,
+                name: (part) => machineName(this.world, goals[part].type, COMPONENTS[goals[part].type].name),
+                turns: (part) => COMPONENTS[goals[part].type].rotations > 0,
                 dragging: () => !!this.drag?.active,
                 editing: () => this.mode === 'edit' && this.screens.screen === 'game' && !this.screens.paused,
                 hello: () => {
@@ -1953,17 +1957,17 @@ export class Game {
                     const c = document.createElement('canvas');
                     return this.thumbs && paintPaw(c, this.thumbs, this.world) ? c : null;
                 },
-                piece: (dst, px) => this.paintMachineIcon(dst, this.pieceFor(this.level.tray[0]), px),
+                piece: (dst, px, part) => this.paintMachineIcon(dst, this.pieceFor(this.level.tray[slot(part)]), px),
                 whoosh: () => this.sfx.whoosh(),
                 calm: () => this.prog.settings.effects === 'reduced',
                 done: (skipped) => {
                     this.endTour();
-                    this.prog[seen] = true;
+                    this.prog.guides.add(guide.id);
                     this.prog.save();
                     if (skipped && this.level.hint) this.say(this.level.hint, { opening: true });
                 },
             },
-            lines,
+            guide,
         );
     }
 

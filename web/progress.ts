@@ -9,6 +9,7 @@
  * new puzzles are never marked as finished.
  */
 import { levelIn, WorldDef, WorldId, WORLDS } from '../scripts/DATA_Worlds';
+import { GUIDES } from '../scripts/DATA_Messages';
 import { CAMPAIGN_SIZE, WORLD_SIZE, WORLD_START } from '../scripts/DATA_WorldLevels';
 import type { HintRecord } from './hints';
 
@@ -81,9 +82,8 @@ export class Progress {
     private hints: Record<number, HintRecord> = {};
     /** Has petted a cat on the win screen: no need to say it can be done. */
     petted = false;
-    /** Has had the guided first level, and the Copycat's (or skipped them), and knows about the bulb. */
-    toured = false;
-    copycatShown = false;
+    /** Guided levels that have been shown or skipped (ids of GUIDES), and whether the bulb is known. */
+    guides = new Set<string>();
     bulbKnown = false;
     unlockAll = new URLSearchParams(location.search).has('all');
 
@@ -95,7 +95,7 @@ export class Progress {
         try {
             const raw = localStorage.getItem(KEY);
             if (raw) {
-                const d = JSON.parse(raw) as { v?: number; done?: number[]; settings?: Partial<Settings>; revealed?: WorldId[]; last?: number; kept?: WorldId[]; hints?: Record<number, HintRecord>; petted?: boolean; toured?: boolean; copycatShown?: boolean; bulbKnown?: boolean };
+                const d = JSON.parse(raw) as { v?: number; done?: number[]; settings?: Partial<Settings>; revealed?: WorldId[]; last?: number; kept?: WorldId[]; hints?: Record<number, HintRecord>; petted?: boolean; toured?: boolean; copycatShown?: boolean; guides?: string[]; bulbKnown?: boolean };
                 const v = d.v ?? 0;
                 const old = v < VERSION;
                 const moved = (n: number) => (old ? movedLevel(n, v) : n);
@@ -110,8 +110,13 @@ export class Progress {
                 // about to start the night world: the garden comes first now
                 if (v < 5 && this.last === levelIn('bedtime', 1) && !this.done.has(this.last)) this.last = levelIn('garden', 1);
                 this.petted = !!d.petted;
-                this.toured = d.toured ?? this.done.size > 0;
-                this.copycatShown = d.copycatShown ?? this.done.has(levelIn('workshop', 3));
+                for (const id of d.guides ?? []) this.guides.add(id);
+                if (!d.guides) {
+                    // an older save: no lessons about levels it has already solved
+                    for (const g of GUIDES) if (this.done.has(g.level)) this.guides.add(g.id);
+                    if (d.toured ?? this.done.size > 0) this.guides.add('slide');
+                    if (d.copycatShown) this.guides.add('copycat');
+                }
                 this.bulbKnown = d.bulbKnown ?? this.done.size > 3;
                 // hints used stay with their puzzle (before version 6 the puzzles themselves were others)
                 this.hints = v < 6 ? {} : Object.fromEntries(Object.entries(d.hints ?? {}).map(([n, r]) => [moved(Number(n)), r]));
@@ -142,7 +147,7 @@ export class Progress {
 
     save(): void {
         try {
-            localStorage.setItem(KEY, JSON.stringify({ v: VERSION, done: [...this.done], settings: this.settings, revealed: [...this.revealed], last: this.last, kept: [...this.kept], hints: this.hints, petted: this.petted, toured: this.toured, copycatShown: this.copycatShown, bulbKnown: this.bulbKnown }));
+            localStorage.setItem(KEY, JSON.stringify({ v: VERSION, done: [...this.done], settings: this.settings, revealed: [...this.revealed], last: this.last, kept: [...this.kept], hints: this.hints, petted: this.petted, guides: [...this.guides], bulbKnown: this.bulbKnown }));
         } catch {
             /* ignore */
         }
@@ -154,8 +159,7 @@ export class Progress {
         this.last = 1;
         this.kept.clear();
         this.hints = {};
-        this.toured = false;
-        this.copycatShown = false;
+        this.guides.clear();
         this.bulbKnown = false;
         this.save();
     }

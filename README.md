@@ -157,8 +157,8 @@ A level is solved when every box got exactly what it asked for and no cat went i
   looks for a way to finish the player's own build before using the reference solution, then talks
   about the first cat that goes wrong and the one change that helps it. `tools/hint-check.ts` (part of
   `npm.cmd test`; `show=1` prints them) tries them on about 1,000 stuck boards. Used hints are
-  saved, and come back only when the level is solved. `web/tour.ts` the guided levels (their lines: `SLIDE_TOUR`, `COPYCAT_TOUR` in
-  `scripts/DATA_Messages.ts`). `web/screens.ts` main menu, world map, level grids,
+  saved, and come back only when the level is solved. `web/tour.ts` the guided levels: the first one and
+  those of the trickier machines (which, and what is said: `GUIDES` in `scripts/DATA_Messages.ts`). `web/screens.ts` main menu, world map, level grids,
   pause, settings, credits, a new world's arrival. The map's "Coming soon" islands: `COMING_SOON` in
   `scripts/DATA_Worlds.ts` (add a finished world to `WORLDS`, then lower it by one). `web/wishes.ts` the goal bubbles (a tiny Fluffifier beside the letter means a fluffy cat): their shape, and
   where they go (above their spot, tail in its middle; below or to the side only to keep something in sight). `web/progress.ts` saves (and migration from the 2D prototype).
