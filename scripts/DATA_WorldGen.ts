@@ -73,6 +73,88 @@ export const WORLD_GEN: LevelDef[] = [
  },
  {
   "id": 4,
+  "name": "Copy That",
+  "hint": "Make two cats, then show one of them the way.",
+  "layout": [
+   ". . . . .",
+   ". . . . .",
+   ". . . . .",
+   "B . . . .",
+   ". # . . .",
+   "# . . A ."
+  ],
+  "doors": [
+   {
+    "side": "bottom",
+    "at": 2,
+    "cats": [
+     {
+      "color": "black",
+      "size": "medium"
+     }
+    ]
+   }
+  ],
+  "boxes": [
+   {
+    "id": "A",
+    "wants": [
+     {
+      "color": "black",
+      "size": "medium",
+      "count": 1
+     }
+    ]
+   },
+   {
+    "id": "B",
+    "wants": [
+     {
+      "color": "black",
+      "size": "medium",
+      "count": 1
+     }
+    ]
+   }
+  ],
+  "tray": [
+   {
+    "type": "redirector",
+    "count": 1,
+    "dir": 1
+   },
+   {
+    "type": "copycat",
+    "count": 1,
+    "dir": 0
+   }
+  ],
+  "solution": [
+   {
+    "type": "copycat",
+    "x": 2,
+    "y": 3,
+    "dir": 0
+   },
+   {
+    "type": "redirector",
+    "x": 3,
+    "y": 3,
+    "dir": 1
+   }
+  ],
+  "difficulty": "easy",
+  "template": "lesson",
+  "seed": 505120,
+  "palette": [
+   "white",
+   "orange",
+   "black",
+   "grey"
+  ]
+ },
+ {
+  "id": 5,
   "name": "Triple Trouble",
   "hint": "Three boxes, one cat. Copy a copy!",
   "layout": [
@@ -150,88 +232,6 @@ export const WORLD_GEN: LevelDef[] = [
   "difficulty": "easy",
   "template": "lesson",
   "seed": 504000,
-  "palette": [
-   "white",
-   "orange",
-   "black",
-   "grey"
-  ]
- },
- {
-  "id": 5,
-  "name": "Copy That",
-  "hint": "Make two cats, then show one of them the way.",
-  "layout": [
-   ". . . . .",
-   ". . . . .",
-   ". . . . .",
-   "B . . . .",
-   ". # . . .",
-   "# . . A ."
-  ],
-  "doors": [
-   {
-    "side": "bottom",
-    "at": 2,
-    "cats": [
-     {
-      "color": "black",
-      "size": "medium"
-     }
-    ]
-   }
-  ],
-  "boxes": [
-   {
-    "id": "A",
-    "wants": [
-     {
-      "color": "black",
-      "size": "medium",
-      "count": 1
-     }
-    ]
-   },
-   {
-    "id": "B",
-    "wants": [
-     {
-      "color": "black",
-      "size": "medium",
-      "count": 1
-     }
-    ]
-   }
-  ],
-  "tray": [
-   {
-    "type": "redirector",
-    "count": 1,
-    "dir": 1
-   },
-   {
-    "type": "copycat",
-    "count": 1,
-    "dir": 0
-   }
-  ],
-  "solution": [
-   {
-    "type": "copycat",
-    "x": 2,
-    "y": 3,
-    "dir": 0
-   },
-   {
-    "type": "redirector",
-    "x": 3,
-    "y": 3,
-    "dir": 1
-   }
-  ],
-  "difficulty": "easy",
-  "template": "lesson",
-  "seed": 505120,
   "palette": [
    "white",
    "orange",

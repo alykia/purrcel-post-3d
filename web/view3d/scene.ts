@@ -379,13 +379,14 @@ export class View3D {
         this.static3d.add(onPass(this.gridMesh, PASS_BOARD));
         const firstPiece = this.static3d.children.length;
 
-        // obstacles
+        // obstacles (the Workshop has a few kinds of cardboard boxes)
+        const crates = w.id === 'workshop' ? ['crate', 'crate_2', 'crate_3'] : ['crate'];
         for (let y = 0; y < b.h; y++) {
             for (let x = 0; x < b.w; x++) {
                 const t = b.tiles[y][x];
                 const p = this.tileToWorld(x, y);
                 if (t === 'crate') {
-                    const o = fromKit('crate') ?? standInCrate(w, x * 7 + y * 3);
+                    const o = fromKit(crates[(x + y * 2 + 2) % crates.length]) ?? fromKit('crate') ?? standInCrate(w, x * 7 + y * 3);
                     o.position.set(p.x, 0, p.z);
                     shadowed(o);
                     this.static3d.add(onPass(o, PASS_TOP));

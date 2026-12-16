@@ -91,7 +91,7 @@ export class Screens {
         $('btnMapSettings').innerHTML = ICONS.gear;
         $('btnWorldBack').innerHTML = ICONS.back;
         $('btnWorldSettings').innerHTML = ICONS.gear;
-        for (const [id, icon] of [['btnRestart', ICONS.reset], ['btnPauseWorld', ICONS.paw], ['btnPauseMap', ICONS.map], ['btnPauseSettings', ICONS.gear]]) $(id).querySelector('.ic')!.innerHTML = icon;
+        for (const [id, icon] of [['btnRestart', ICONS.reset], ['btnPauseWorld', ICONS.paw], ['btnPauseMap', ICONS.map], ['btnPauseSettings', ICONS.gear], ['btnPauseTitle', ICONS.home]]) $(id).querySelector('.ic')!.innerHTML = icon;
 
         $('btnMenuPlay').addEventListener('click', () => {
             h.sfx.unlock();
@@ -174,6 +174,12 @@ export class Screens {
             $('pause').classList.add('hidden');
             h.leaveLevel();
             this.showMap();
+        });
+        $('btnPauseTitle').addEventListener('click', () => {
+            tap();
+            $('pause').classList.add('hidden');
+            h.leaveLevel();
+            this.showMenu();
         });
         $('btnPauseSettings').addEventListener('click', () => {
             tap();

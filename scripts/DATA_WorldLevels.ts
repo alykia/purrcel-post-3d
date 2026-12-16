@@ -40,7 +40,7 @@ function reuse(oldId: number, id: number, patch: Partial<LevelDef> = {}): LevelD
 export const WORLD_HAND: LevelDef[] = [
     // ------------------------------------------------------------ World 1: The Cat Workshop
     reuse(1, at('workshop', 1)),
-    reuse(6, at('workshop', 3)),
+    reuse(6, at('workshop', 3), { tray: [{ type: 'copycat', count: 1, dir: D }] }), // has to be turned (web/tour.ts shows how)
     reuse(2, at('workshop', 7)),
     {
         id: at('workshop', 8),

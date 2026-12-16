@@ -73,7 +73,7 @@ export const WORLDS: WorldDef[] = [
         names: {},
         dest: 'box',
         destName: 'box',
-        crateName: 'crate',
+        crateName: 'cardboard box',
         puddleName: 'puddle',
         outro: 'The workshop is purring. Who wants some fresh air?',
         theme: {

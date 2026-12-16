@@ -1945,6 +1945,14 @@ body.won :is(#shelf, #bottom, #wishes, #board, #peek, #railMsg, #toolbar, #btnBi
     outline-offset: -7px;
 }
 
+/* the way out to the title screen: one long patch under the others */
+.patch.wide {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    gap: 9px;
+    height: 54px;
+}
+
 .patch:active {
     transform: translateY(3px);
     box-shadow: 0 1px 0 var(--edge-dark);
@@ -2658,7 +2666,58 @@ body.won :is(#shelf, #bottom, #wishes, #board, #peek, #railMsg, #toolbar, #btnBi
     color: #c9434f;
 }
 
-/* ------------------------------------------------------------ the guided first level (web/tour.ts) */
+/* ------------------------------------------------------------ the guided levels (web/tour.ts) */
+
+/* the very first level: only what it needs */
+body.firstLevel :is(#btnUndo, #btnReset, #btnSpeed, #btnHint) {
+    visibility: hidden;
+}
+
+/* the paw waits until the helper cat says so */
+#btnPlay .pawArt {
+    transition: filter 0.3s, opacity 0.3s;
+}
+
+#btnPlay:disabled {
+    animation: none;
+    cursor: default;
+}
+
+#btnPlay:disabled .pawArt {
+    animation: none;
+    filter: grayscale(1);
+    opacity: 0.5;
+}
+
+/* one thing to learn at a time */
+body.guided :is(.tbBtn.flip, #btnBin) {
+    display: none;
+}
+
+/* grey over everything but the step's own things; the machine being dragged (#ghost) stays above it */
+#tourDim {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.35s;
+}
+
+#tourDim.on {
+    opacity: 1;
+}
+
+#tourDim.away {
+    opacity: 0;
+}
+
+#tourDim path {
+    fill: rgba(52, 46, 52, 0.68);
+    fill-rule: evenodd;
+}
 
 #tour {
     position: fixed;
@@ -2762,7 +2821,7 @@ body.won :is(#shelf, #bottom, #wishes, #board, #peek, #railMsg, #toolbar, #btnBi
     inset: -10px;
 }
 
-#tour:is([data-step='go'], [data-step='flip'], [data-step='turn']) .tourSkip {
+#tour[data-step='go'] .tourSkip {
     display: none;
 }
 
@@ -2845,11 +2904,6 @@ body.won :is(#shelf, #bottom, #wishes, #board, #peek, #railMsg, #toolbar, #btnBi
     background: #fff;
 }
 
-/* what the player taps in the tour answers with a hop */
-.tourHop {
-    animation: tourHop 0.6s ease-out;
-}
-
 @keyframes tourPop {
     from {
         transform: scale(0.5);
@@ -2875,14 +2929,5 @@ body.won :is(#shelf, #bottom, #wishes, #board, #peek, #railMsg, #toolbar, #btnBi
     }
     to {
         transform: translateY(14px) scale(0) rotate(90deg);
-    }
-}
-
-@keyframes tourHop {
-    30% {
-        transform: translateY(-16px) scale(1.06, 0.97);
-    }
-    60% {
-        transform: translateY(0) scale(1.08, 0.9);
     }
 }

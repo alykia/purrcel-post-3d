@@ -60,7 +60,8 @@ screens: `menu.mp3`, `map.mp3`, `workshop.mp3`, `bedtime.mp3`, `space.mp3`, `got
    hint needs a new run that failed (at least one machine down, and the cats doing something they
    had not done before). Hints go from what went wrong, to which machine could help, to where one
    goes. Asking again without a new try only repeats the last hint. They never finish a level.
-   On the very first level the helper cat shows how everything works (again: Settings, How to play).
+   On the first level (the Slide) and World 1 level 3 (the Copycat) the helper cat shows what to do, one
+   step at a time (again: Settings, How to play).
 
 Keyboard: Space = play / stop, R = rotate, F = flip, C = colour, Delete = remove, Ctrl+Z = undo.
 
@@ -88,7 +89,8 @@ A level is solved when every box got exactly what it asked for and no cat went i
 ## Levels and generation
 
 - `scripts/DATA_Lessons.ts`: how the adventure teaches, level by level. Every machine comes alone,
-  then two of it, then mixed with known ones for two levels, before the next machine appears. A level
+  then two of it, then mixed with known ones for two levels, before the next machine appears. (The
+  Copycat meets one Slide first, then comes twice: that order is easier.) A level
   that doesn't use the newest machine belongs before that machine arrives (except free play). Each
   entry lists exactly the machines in that level, with its name and opening line (the other levels'
   opening lines are worked out from the level by `scripts/GEN_Openings.ts`). `scripts/GEN_Teaching.ts`
@@ -151,7 +153,7 @@ A level is solved when every box got exactly what it asked for and no cat went i
   looks for a way to finish the player's own build before using the reference solution, then talks
   about the first cat that goes wrong and the one change that helps it. `tools/hint-check.ts` (part of
   `npm.cmd test`; `show=1` prints them) tries them on about 1,000 stuck boards. Used hints are
-  saved, and come back only when the level is solved. `web/tour.ts` the guided first level (its lines: `TOUR_LINES` in
+  saved, and come back only when the level is solved. `web/tour.ts` the guided levels (their lines: `SLIDE_TOUR`, `COPYCAT_TOUR` in
   `scripts/DATA_Messages.ts`). `web/screens.ts` main menu, world map, level grids,
   pause, settings, credits, a new world's arrival. The map's "Coming soon" islands: `COMING_SOON` in
   `scripts/DATA_Worlds.ts` (add a finished world to `WORLDS`, then lower it by one). `web/wishes.ts` the goal bubbles (a tiny Fluffifier beside the letter means a fluffy cat): their shape, and

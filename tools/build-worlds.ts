@@ -47,6 +47,7 @@ const CURVE: Record<WorldId, [number, number]> = { workshop: [1, 9], garden: [4,
 const SEED_BASE: Record<WorldId, number> = { workshop: 0, garden: 200, bedtime: 10, space: 25, gothic: 50, robots: 80, medieval: 120 };
 /** Lessons that changed places keep their puzzles: the seed number of lesson 1, 2, 3... */
 const LESSON_SEEDS: Partial<Record<WorldId, number[]>> = {
+    workshop: [1, 2, 3, 5, 4],
     garden: [1, 2, 3, 4, 9, 5, 6, 7, 8],
     bedtime: [3, 4, 5, 6, 1, 7, 8, 9, 10, 2],
     space: [1, 2, 9, 3, 4, 5, 6, 7, 8],

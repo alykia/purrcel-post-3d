@@ -113,7 +113,7 @@ export class Board {
     blockedReason(x: number, y: number): string | null {
         const t = this.tile(x, y);
         if (t === null) return 'off the board';
-        if (t === 'crate') return 'crate in the way';
+        if (t === 'crate') return 'something is in the way';
         if (t === 'puddle') return 'too wet';
         if (t === 'box') return 'that is a box';
         if (this.doors.some((d) => d.isPad && d.ox === x && d.oy === y)) return 'a kitty starts here';

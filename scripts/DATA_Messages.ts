@@ -102,19 +102,34 @@ export const HINT_LINES = {
     outBut: (why: string) => `No hints left, but look: ${why[0].toLowerCase()}${why.slice(1)}`,
 };
 
-/** The guided first level (web/tour.ts): one short line per thing to know. */
-export const TOUR_LINES = {
-    skip: 'Skip',
+/** The guided levels (web/tour.ts): one short line per thing to do. */
+export interface TourLines {
+    /** Meet the cat first (only on the very first level). */
+    cat?: string;
+    drag: string;
+    move: string;
+    select: string;
+    rotate: string;
+    go: string;
+}
+
+export const TOUR_SKIP = 'Skip';
+
+export const SLIDE_TOUR: TourLines = {
     cat: 'This kitty comes in here. Tap it to say hi!',
-    shelf: 'The shelf shows every cat that comes in. Here it is again!',
-    goal: 'Bring kitty to this box. The bubble shows which cat it wants!',
-    drag: 'Kitty only walks straight on! Drag the Slide to this tile.',
+    drag: 'Drag the Slide here to show kitty the way!',
     move: 'Almost! Drag the Slide onto this tile.',
-    select: 'Tap your Slide to see its buttons.',
-    rotate: 'This button turns it. Point it down, to the box!',
-    flip: 'And this one flips it around. Try it!',
-    turn: 'Now point it down again, to the box!',
+    select: 'Tap your Slide to turn it.',
+    rotate: 'Tap this button to turn it down, to the box!',
     go: 'All ready! Press the paw and off kitty goes!',
+};
+
+export const COPYCAT_TOUR: TourLines = {
+    drag: 'New machine! The Copycat turns one cat into two. Drag it here!',
+    move: 'Almost! Drag the Copycat onto this tile.',
+    select: 'Tap your Copycat to turn it.',
+    rotate: 'Tap this button to turn it, so a cat goes to each box!',
+    go: 'Two boxes, two cats! Press the paw!',
 };
 
 /** After the first try that goes wrong: who to ask. */

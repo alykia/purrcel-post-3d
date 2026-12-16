@@ -1,14 +1,14 @@
 /**
- * The guided first level: the helper cat flies to each thing a new player has to know (the kitty at
- * the door, the same kitty on the shelf, where it must go), carries the Slide to its tile to show how
- * dragging works, then points at the turn and flip buttons and at the paw.
+ * The guided levels (the first one, and the Copycat's): the helper cat flies in, carries the machine
+ * to its tile to show how dragging works, then points at the turn button and at the paw. While the
+ * player places and turns the machine, everything else is greyed out.
  *
  * It never stands in the way: only the spot to tap takes taps, everything else keeps working, and
  * what it says next is worked out from the board (`Tour.next`), so playing ahead is fine.
  * The game (web/game.ts) says where things are (TourHost); this file flies and talks.
  */
 import { Dir } from '../scripts/SIM_Types';
-import { TOUR_LINES } from '../scripts/DATA_Messages';
+import { TOUR_SKIP, TourLines } from '../scripts/DATA_Messages';
 
 export interface Area {
     x: number;
@@ -17,11 +17,13 @@ export interface Area {
     h: number;
 }
 
-export type TourSpot = 'cat' | 'shelf' | 'goal' | 'tray' | 'tile' | 'machine' | 'rotate' | 'flip' | 'paw' | 'ahead';
+export type TourSpot = 'cat' | 'tray' | 'tile' | 'machine' | 'rotate' | 'paw';
 
 export interface TourHost {
     /** Where something is on the page (null: not on screen now). */
     area(spot: TourSpot): Area | null;
+    /** What its words should not cover: the delivery spots, the waiting cat and its arrow. */
+    scenery(): Area[];
     /** The player's machine (the level has one), and whether it stands on the right tile. */
     machine(): { right: boolean; dir: Dir; selected: boolean } | null;
     /** Which way it must point. */
@@ -30,8 +32,8 @@ export interface TourHost {
     dragging(): boolean;
     /** The board can be changed now (no run going on, no menu open). */
     editing(): boolean;
-    /** The player tapped the spot shown: let it answer (a meow, a hop). */
-    tapped(spot: TourSpot): void;
+    /** The player tapped the waiting cat: let it answer. */
+    hello(): void;
     /** The helper cat looking to its left, and its pointing paw (null without 3D). */
     picture(px: number): HTMLCanvasElement;
     paw(): HTMLCanvasElement | null;
@@ -41,10 +43,18 @@ export interface TourHost {
     /** Reduced effects: no flying about. */
     calm(): boolean;
     /** Skipped or finished. */
-    done(): void;
+    done(skipped: boolean): void;
 }
 
-type Step = 'cat' | 'shelf' | 'goal' | 'drag' | 'move' | 'select' | 'rotate' | 'flip' | 'turn' | 'go';
+type Step = 'cat' | 'drag' | 'move' | 'select' | 'rotate' | 'go';
+
+/** What stays bright while the rest is greyed out. */
+const LIT: Partial<Record<Step, TourSpot[]>> = {
+    drag: ['tray', 'tile'],
+    move: ['machine', 'tile'],
+    select: ['machine'],
+    rotate: ['machine', 'rotate'],
+};
 
 const CAT = 74;
 const PIECE = 62;
@@ -62,6 +72,10 @@ const AROUND = [[1, 0], [-1, 0], [1, 0.8], [-1, 0.8], [1, -0.8], [-1, -0.8], [0,
 
 export class Tour {
     private root = document.createElement('div');
+    /** The grey over everything but the step's own things (under the machine being dragged). */
+    private dim = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    private grey = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    private shape = '';
     private cat = document.createElement('div');
     private bubble = document.createElement('div');
     private words = document.createElement('span');
@@ -70,10 +84,8 @@ export class Tour {
     private hand = document.createElement('div');
     private piece = document.createElement('canvas');
     private step: Step | null = null;
-    /** The three things it shows before the player gets to build. */
-    private shown: Step[];
-    private turned = false;
-    private flipped = false;
+    /** The kitty still has to be greeted. */
+    private greet: boolean;
     /** Flying from -> to, `t` seconds in. */
     private from = { x: 0, y: 0 };
     private to = { x: 0, y: 0 };
@@ -84,8 +96,11 @@ export class Tour {
     private spark = 0;
     private over = false;
 
-    constructor(private host: TourHost, intro: boolean) {
-        this.shown = intro ? ['cat', 'shelf', 'goal'] : [];
+    constructor(private host: TourHost, private lines: TourLines) {
+        this.greet = !!lines.cat;
+        this.dim.id = 'tourDim';
+        this.dim.append(this.grey);
+        document.getElementById('app')!.append(this.dim);
         this.root.id = 'tour';
         this.cat.className = 'tourCat';
         this.bubble.className = 'tourSays';
@@ -94,8 +109,8 @@ export class Tour {
         this.hand.className = 'tourHand';
         this.piece.className = 'tourPiece';
         this.skip.className = 'tourSkip';
-        this.skip.textContent = TOUR_LINES.skip;
-        this.skip.addEventListener('click', () => this.finish());
+        this.skip.textContent = TOUR_SKIP;
+        this.skip.addEventListener('click', () => this.finish(true));
         this.ring.addEventListener('pointerdown', (e) => {
             e.preventDefault();
             this.tap();
@@ -118,12 +133,6 @@ export class Tour {
         this.host.piece(this.piece, PIECE);
     }
 
-    /** The player used a button of the machine. */
-    did(what: 'rotate' | 'flip'): void {
-        if (what === 'rotate') this.turned = true;
-        else this.flipped = true;
-    }
-
     /** Say it again (the bulb was pressed). */
     again(): void {
         this.bubble.style.animation = 'none';
@@ -131,59 +140,55 @@ export class Tour {
         this.bubble.style.animation = '';
     }
 
-    finish(): void {
+    finish(skipped = false): void {
         if (this.over) return;
         this.remove();
-        this.host.done();
+        this.host.done(skipped);
     }
 
     /** Gone without being finished (the level was left): it starts again next time. */
     remove(): void {
         this.over = true;
         this.root.remove();
+        this.dim.remove();
+    }
+
+    /** Everything is in place: time to press the paw. */
+    get ready(): boolean {
+        return this.step === 'go';
     }
 
     /** What the player needs to hear now. */
     private next(): Step {
         const m = this.host.machine();
-        // grabbed the machine already: no need for the introductions
-        if (m || this.host.dragging()) this.shown = [];
-        if (this.shown.length) return this.shown[0];
+        // grabbed the machine already: no need for hellos
+        if (m || this.host.dragging()) this.greet = false;
+        if (this.greet) return 'cat';
         if (!m) return 'drag';
         if (!m.right) return 'move';
-        const ready = m.dir === this.host.goalDir;
-        if (this.turned && ready && (this.flipped || !m.selected)) return 'go';
-        if (!m.selected) return 'select';
-        if (!this.turned) return 'rotate';
-        return this.flipped ? 'turn' : 'flip';
+        if (m.dir === this.host.goalDir) return 'go';
+        return m.selected ? 'rotate' : 'select';
     }
 
     /** Where the ring goes, and what the cat and its words must not cover. */
     private target(s: Step): { at: TourSpot; keep: TourSpot[] } {
-        const tools: TourSpot[] = ['machine', 'rotate', 'flip', 'cat', 'goal'];
         switch (s) {
             case 'drag':
-                return { at: 'tile', keep: ['tray', 'cat', 'goal'] };
+                return { at: 'tile', keep: ['tray'] };
             case 'move':
-                return { at: 'tile', keep: ['machine', 'cat', 'goal'] };
+                return { at: 'tile', keep: ['machine'] };
             case 'select':
-                return { at: 'machine', keep: ['cat', 'goal'] };
-            case 'rotate':
-            case 'flip':
-                return { at: s, keep: tools };
-            case 'turn':
-                // half a turn away: the flip button does it in one tap
-                return { at: ((this.host.machine()?.dir ?? 0) + 2) % 4 === this.host.goalDir ? 'flip' : 'rotate', keep: tools };
+                return { at: 'machine', keep: [] };
             case 'go':
-                return { at: 'paw', keep: ['machine', 'goal'] };
+                return { at: 'paw', keep: ['machine'] };
             default:
-                return { at: s, keep: ['cat', 'ahead', 'goal'] };
+                return { at: s, keep: s === 'rotate' ? ['machine'] : [] };
         }
     }
 
     private tap(): void {
-        if (!this.step || this.wait > 0 || !this.shown.length) return;
-        this.host.tapped(this.target(this.step).at);
+        if (!this.step || this.wait > 0 || !this.greet) return;
+        this.host.hello();
         this.wait = ANSWER;
         this.ring.classList.add('hit');
     }
@@ -191,13 +196,15 @@ export class Tour {
     /** Start a step: new words, and off to its spot. */
     private begin(s: Step): void {
         this.step = s;
-        this.words.textContent = TOUR_LINES[s];
+        const line = this.lines[s] ?? '';
+        this.words.textContent = line;
         this.root.dataset.step = s;
-        const tappable = this.shown.length > 0;
+        const tappable = s === 'cat';
         this.ring.classList.toggle('tap', tappable);
         this.ring.classList.remove('hit');
         this.ring.tabIndex = tappable ? 0 : -1;
-        this.ring.setAttribute('aria-label', TOUR_LINES[s]);
+        this.ring.setAttribute('aria-label', line);
+        this.dim.classList.toggle('on', !!LIT[s]);
         this.clock = 0;
         this.place(true);
         this.again();
@@ -214,7 +221,7 @@ export class Tour {
         const H = innerHeight;
         const cx = spot.x + spot.w / 2;
         const cy = spot.y + spot.h / 2;
-        const off = keep.filter((k) => k !== at).flatMap((k) => this.host.area(k) ?? []);
+        const off = [...keep.flatMap((k) => this.host.area(k) ?? []), ...this.host.scenery()];
         let best: { cost: number; cat: Area; says: Area } | null = null;
         for (const [dx, dy] of AROUND) {
             const x = clamp(cx + dx * (spot.w / 2 + CAT * 0.62) - CAT / 2, MARGIN, W - CAT - MARGIN);
@@ -248,19 +255,31 @@ export class Tour {
         if (this.over) return;
         const on = this.host.editing();
         this.root.classList.toggle('away', !on);
+        this.dim.classList.toggle('away', !on);
         if (!on) return;
         this.clock += dt;
         if (this.wait > 0) {
             this.wait -= dt;
-            if (this.wait <= 0) this.shown.shift();
+            if (this.wait <= 0) this.greet = false;
         }
         const s = this.next();
-        if (s !== this.step && (this.wait <= 0 || !this.shown.length)) this.begin(s);
+        if (s !== this.step && (this.wait <= 0 || !this.greet)) this.begin(s);
         else this.place(false);
         this.fly(dt);
         const busy = this.host.dragging();
         this.root.classList.toggle('busy', busy);
         this.point(busy);
+        this.light();
+    }
+
+    /** Cut the bright spots out of the grey. */
+    private light(): void {
+        const lit = LIT[this.step!];
+        if (!lit) return; // (it fades out as it was)
+        const hole = ({ x, y, w, h }: Area, r: number) => `M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${2 * r - w}a${r} ${r} 0 0 1 ${-r} ${-r}v${2 * r - h}a${r} ${r} 0 0 1 ${r} ${-r}z`;
+        const spots = lit.flatMap((k) => this.host.area(k) ?? []);
+        const shape = `M0 0H${innerWidth}V${innerHeight}H0z` + spots.map((q) => hole(q, Math.min(22, q.w / 2, q.h / 2))).join('');
+        if (shape !== this.shape) this.grey.setAttribute('d', (this.shape = shape));
     }
 
     private fly(dt: number): void {
