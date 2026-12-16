@@ -12,7 +12,8 @@
  *   4. the next two levels after that mix it with machines already known, in different layouts
  *      (the world's first machine waits for the second: there is nothing to mix it with yet),
  *   5. a machine a world renames (Catapult, Star Gate...) comes back in an equally small level,
- *   6. lessons match their entry in DATA_Lessons.ts, and nothing shorter solves them.
+ *   6. until a level brings a machine that changes a cat's size, every cat is a medium one,
+ *   7. lessons match their entry in DATA_Lessons.ts, and nothing shorter solves them.
  */
 import { ComponentType } from './DATA_Components';
 import { LESSON_BY_ID } from './DATA_Lessons';
@@ -76,6 +77,11 @@ export function checkTeaching(levels: LevelDef[]): TeachingReport {
             if (use.get(t) !== 1 || total > 2) err(lv.id, `${t} is called "${world.names[t]}" here for the first time: keep this level small`);
         }
 
+        if (!met.has('chonk') && !met.has('smol')) {
+            const cats = [...lv.doors.flatMap((d) => d.cats), ...lv.boxes.flatMap((b) => b.wants)];
+            if (cats.some((c) => c.size !== 'medium')) err(lv.id, 'has small or large cats before the player knows about sizes');
+        }
+
         const lesson = LESSON_BY_ID.get(lv.id);
         if (lesson) {
             const want = new Map<ComponentType, number>();
@@ -84,8 +90,32 @@ export function checkTeaching(levels: LevelDef[]): TeachingReport {
             if (line(want) !== line(use)) err(lv.id, `the lesson is ${line(want)}, the level has ${line(use)}`);
             const r = searchSolutions(lv, new Board(lv), { budget: 3_000_000, maxSteps: lesson.use.length - 1, maxLayer: 3_000_000, firstOnly: true });
             if (r.solutions.length) err(lv.id, `can be solved with ${r.minPieces} machine(s), so it does not teach all of them`);
-            else if (r.capped) err(lv.id, 'too big to prove every machine is needed');
+            else if (r.capped && !needsAll(lv, lesson.use)) err(lv.id, 'too big to prove every machine is needed');
         }
     });
     return { errors, firsts };
+}
+
+/**
+ * For levels too big to search whole. Paint and fluff never change where a cat walks, so the proof
+ * splits in two: someone wants a colour (and fluff) no cat arrives with, so one of each is needed;
+ * and with every cat already dressed for the party, the walking machines still can't spare one.
+ */
+function needsAll(lv: LevelDef, use: readonly ComponentType[]): boolean {
+    const styling = (t: ComponentType) => t === 'paint' || t === 'fluff';
+    const cats = lv.doors.flatMap((d) => d.cats);
+    const wants = lv.boxes.flatMap((b) => b.wants);
+    const count = (t: ComponentType) => use.filter((u) => u === t).length;
+    if (count('paint') > 1 || (count('paint') && !wants.some((w) => cats.every((c) => c.color !== w.color)))) return false;
+    if (count('fluff') > 1 || (count('fluff') && (!wants.some((w) => w.fluffy) || cats.some((c) => c.fluffy)))) return false;
+    const dress = <T extends object>(c: T): T => ({ ...c, color: 'orange', fluffy: true });
+    const walk: LevelDef = {
+        ...lv,
+        doors: lv.doors.map((d) => ({ ...d, cats: d.cats.map(dress) })),
+        boxes: lv.boxes.map((b) => ({ ...b, wants: [{ ...dress(b.wants[0]), count: b.wants.reduce((n, w) => n + w.count, 0) }] })),
+        tray: lv.tray.filter((t) => !styling(t.type)),
+        solution: lv.solution.filter((s) => !styling(s.type)),
+    };
+    const r = searchSolutions(walk, new Board(walk), { budget: 3_000_000, maxSteps: use.filter((t) => !styling(t)).length - 1, maxLayer: 3_000_000, firstOnly: true });
+    return !r.solutions.length && !r.capped;
 }

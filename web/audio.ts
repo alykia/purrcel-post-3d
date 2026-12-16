@@ -375,6 +375,10 @@ export class Sfx {
         if (!this.ok('home', 0.05)) return;
         const rate = right ? 1 : 0.78;
         switch (this.effects ? dest : '') {
+            case 'basket':
+                this.clip('cardboard', 0.5, { rate: rate * 1.3 });
+                this.clip('blanket', 0.3, { rate: rate * 1.15, delay: 0.06 });
+                break;
             case 'bed':
                 this.clip('fwoomp', 0.6, { rate });
                 this.clip('blanket', 0.28, { rate, delay: 0.16 });

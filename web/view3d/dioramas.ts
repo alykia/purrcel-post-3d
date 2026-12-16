@@ -35,6 +35,11 @@ const GUESTS: Record<WorldId, { a: CatAttrs; beh: Behaviour }[]> = {
         { a: { color: 'white', size: 'small' }, beh: 'box' },
         { a: { color: 'black', size: 'large' }, beh: 'idle' },
     ],
+    garden: [
+        { a: { color: 'orange', size: 'medium', fluffy: true }, beh: 'hop' },
+        { a: { color: 'grey', size: 'medium' }, beh: 'walk' },
+        { a: { color: 'white', size: 'medium', fluffy: true }, beh: 'box' },
+    ],
     bedtime: [
         { a: { color: 'orange', size: 'medium' }, beh: 'idle' },
         { a: { color: 'grey', size: 'medium' }, beh: 'box' },
@@ -62,7 +67,7 @@ const GUESTS: Record<WorldId, { a: CatAttrs; beh: Behaviour }[]> = {
     ],
 };
 
-const SIGNATURE: Record<WorldId, ComponentType> = { workshop: 'launcher', bedtime: 'teleporter', space: 'antenna', gothic: 'converter', robots: 'robot', medieval: 'crown' };
+const SIGNATURE: Record<WorldId, ComponentType> = { workshop: 'copycat', garden: 'fluff', bedtime: 'teleporter', space: 'antenna', gothic: 'converter', robots: 'robot', medieval: 'crown' };
 
 /** The cloud over a locked island. */
 function cloudCover(R: number): THREE.Group {
@@ -134,7 +139,7 @@ export class Diorama {
             return null;
         };
         // island
-        this.root.add(...islandBase(R, T.frame, T.tile, T.ground));
+        this.root.add(...islandBase(R, T.frame, world.id === 'garden' ? T.tileAlt : T.tile, T.ground));
         // destination, obstacle, prop, machine
         const tag = BOX_TAG_COLORS[(world.number + 1) % BOX_TAG_COLORS.length];
         this.dest = fromKit(`dest_${world.dest}`) ?? standInDest(world.dest, tag);

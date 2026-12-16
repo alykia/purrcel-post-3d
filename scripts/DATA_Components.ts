@@ -20,7 +20,7 @@ export type ComponentType =
     | 'fan'
     | 'teleporter'
     | 'fluff'
-    // themed machines (worlds 3-6)
+    // themed machines (worlds 4-7)
     | 'antenna'
     | 'wings'
     | 'cloak'

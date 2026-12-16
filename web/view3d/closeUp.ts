@@ -23,7 +23,7 @@ export interface CloseUpSpec {
 
 const ELEV = 46 * (Math.PI / 180);
 /** Extra height, so faces clear the front of the spot at this lower camera. */
-const LIFT: Partial<Record<WorldDef['dest'], number>> = { box: 0.24, coffin: 0.16, bed: 0.07, ufo: 0.05 };
+const LIFT: Partial<Record<WorldDef['dest'], number>> = { box: 0.24, basket: 0.2, coffin: 0.16, bed: 0.07, ufo: 0.05 };
 /** Cats in one spot: where each sits (x, z) and how big, by how many there are. */
 const SEATS: Record<number, [number, number, number][]> = {
     1: [[0, 0, 1]],

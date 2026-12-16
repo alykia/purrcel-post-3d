@@ -5,16 +5,19 @@ the floor, press the **paw** and watch squishy mochi cats go through your contra
 must reach the right delivery spot with the right **colour**, **size**, **floof**, **form** and
 **gear** (antennas, wings, cloaks, armour, crowns).
 
-Six themed worlds, 180 levels in all:
+Seven themed worlds, 195 levels in all:
 
 | World | Levels | New in this world | Delivery spot |
 |---|---|---|---|
-| 1 The Cat Workshop | 1-15 (15) | Slide, Paint Booth, Paw Launcher | boxes |
-| 2 Past Your Bedtime | 16-35 (20) | Fluffifier, Chonk Machine, Dream Portal | beds |
-| 3 Space | 36-60 (25) | Antenna Machine, Anti-Gravity Beam, Copycat, space colours | UFOs |
-| 4 Gothic | 61-90 (30) | Supernatural Converter, Bat Wings, Cloak | coffins |
-| 5 Robot Factory | 91-130 (40) | Robot Converter, Magnetic Launcher, Smol Machine | charging stations |
-| 6 Medieval Kingdom | 131-180 (50) | Armour Forge, Crown Machine | royal cushions |
+| 1 The Cat Workshop | 1-15 (15) | Slide, Copycat, Paw Launcher | boxes |
+| 2 The Great Meow-tdoors | 16-30 (15) | Paint Booth, Fluffifier | picnic baskets |
+| 3 Past Your Bedtime | 31-50 (20) | Chonk Machine, Dream Portal | beds |
+| 4 Space | 51-75 (25) | Antenna Machine, Anti-Gravity Beam, space colours | UFOs |
+| 5 Gothic | 76-105 (30) | Supernatural Converter, Bat Wings, Cloak | coffins |
+| 6 Robot Factory | 106-145 (40) | Robot Converter, Magnetic Launcher, Smol Machine | charging stations |
+| 7 Medieval Kingdom | 146-195 (50) | Armour Forge, Crown Machine | royal cushions |
+
+Every cat is medium until sizes come in (level 31), and S / M / L are only shown from there on.
 
 Finishing every level of a world opens the next one. Vite + TypeScript + three.js: the board is drawn
 in 3D with a fixed camera, but the rules are a deterministic 2D grid simulation, so the same machines
@@ -121,7 +124,7 @@ A level is solved when every box got exactly what it asked for and no cat went i
 ## Tools
 
 - `npm.cmd test`: all three level checks: the original 2D campaign (a regression set), then the two below.
-- `npx tsx tools/worlds.ts`: validates the 180 adventure levels with the real simulation, and the
+- `npx tsx tools/worlds.ts`: validates the 195 adventure levels with the real simulation, and the
   teaching order.
 - `npx tsx tools/route-check.ts`: every launcher, magnet and beam, on every tile, in every direction: the
   dotted preview must end exactly where the cat lands.

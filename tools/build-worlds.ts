@@ -13,6 +13,7 @@
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
+import { catKey } from '../scripts/DATA_Cats';
 import { ComponentType } from '../scripts/DATA_Components';
 import { LevelDef } from '../scripts/DATA_Levels';
 import { analyzeDifficulty } from '../scripts/GEN_Difficulty';
@@ -22,7 +23,7 @@ import { Board } from '../scripts/SIM_Board';
 import { generateLevel, TemplateId, templatesFor, Tier } from '../scripts/GEN_Generator';
 import { TEMPLATE_HINTS } from '../scripts/GEN_Names';
 import { validateLevel } from '../scripts/GEN_Validate';
-import { WORLD_HAND, WORLD_SIZE, WORLD_START, worldOfLevel } from '../scripts/DATA_WorldLevels';
+import { allMedium, SIZES_FROM, WORLD_HAND, WORLD_SIZE, WORLD_START, worldOfLevel } from '../scripts/DATA_WorldLevels';
 import { WorldDef, WorldId, WORLDS } from '../scripts/DATA_Worlds';
 import { EXTRA_HINTS, Tag, WORLD_NAMES } from './world-names';
 
@@ -39,16 +40,36 @@ interface Slot {
 }
 
 /** Difficulty score (GEN_Difficulty) right after each world's lessons, and at its end. */
-const CURVE: Record<WorldId, [number, number]> = { workshop: [1, 9], bedtime: [6, 9.5], space: [6, 11.5], gothic: [6.5, 13], robots: [7, 14], medieval: [7, 15.5] };
+const CURVE: Record<WorldId, [number, number]> = { workshop: [1, 9], garden: [4, 9], bedtime: [6, 9.5], space: [6, 11.5], gothic: [6.5, 13], robots: [7, 14], medieval: [7, 15.5] };
 /**
  * Seeds count from here, not from the level number, so giving a world more levels does not change
  * the puzzles of the worlds after it. (Never change these numbers; a new world gets a free range.)
  */
-const SEED_BASE: Record<WorldId, number> = { workshop: 0, bedtime: 10, space: 25, gothic: 50, robots: 80, medieval: 120 };
-const seedId = (id: number) => SEED_BASE[worldOfLevel(id).id] + id - WORLD_START[worldOfLevel(id).id] + 1;
+const SEED_BASE: Record<WorldId, number> = { workshop: 0, garden: 200, bedtime: 10, space: 25, gothic: 50, robots: 80, medieval: 120 };
+const seedId = (id: number) => {
+    const w = worldOfLevel(id).id;
+    let n = id - WORLD_START[w] + 1;
+    // the night world's two Fluffifier lessons moved to the garden: the lessons after them keep their puzzles
+    if (w === 'bedtime' && n <= 10) n = n <= 8 ? n + 2 : n - 8;
+    return SEED_BASE[w] + n;
+};
+/**
+ * The plan of a world whose machines changed after its levels were made, so a rebuild still gives
+ * those same levels: where its template rotation starts, its star machines, and what it leaves out.
+ */
+const KEEP: Partial<Record<WorldId, { turn: number; stars?: ComponentType[]; without?: ComponentType[] }>> = {
+    bedtime: { turn: 2, stars: ['fluff', 'chonk', 'teleporter'], without: ['copycat'] },
+    space: { turn: 3, stars: ['antenna', 'fan', 'copycat'] },
+    gothic: { turn: 4 },
+    robots: { turn: 5 },
+    medieval: { turn: 6 },
+};
+const starsOf = (w: WorldDef) => KEEP[w.id]?.stars ?? w.introduces;
+const poolOf = (w: WorldDef) => w.pool.filter((c) => !KEEP[w.id]?.without?.includes(c));
 /** Machines to show off, in rotation. */
 const FEATURE: Record<WorldId, ComponentType[][]> = {
     workshop: [],
+    garden: [['paint'], ['fluff'], ['copycat']],
     bedtime: [['fluff'], ['teleporter'], ['chonk']],
     space: [['antenna'], ['fan'], ['copycat'], ['antenna', 'fan'], ['teleporter']],
     gothic: [['converter'], ['wings'], ['cloak'], ['converter', 'cloak', 'wings']],
@@ -63,9 +84,9 @@ const PLAIN: TemplateId[] = ['directional', 'obstacle', 'duplicate', 'branching'
 function planWorld(w: WorldDef): Slot[] {
     const size = WORLD_SIZE[w.id];
     const [lo, hi] = CURVE[w.id];
-    const ok = templatesFor(w.pool);
+    const ok = templatesFor(poolOf(w));
     const out: Slot[] = [];
-    let g = w.number;
+    let g = KEEP[w.id]?.turn ?? w.number;
     let f = 0;
     let last: TemplateId | null = null;
     const first = Math.max(0, ...LESSONS.filter((l) => worldOfLevel(l.id) === w).map((l) => l.id - WORLD_START[w.id] + 1)) + 1;
@@ -111,8 +132,8 @@ function planWorld(w: WorldDef): Slot[] {
             // a flight level shows off something that flies; a crowd needs a makeover
             const fly = (['launcher', 'fan', 'magnet'] as ComponentType[]).filter((c) => w.pool.includes(c));
             if (t === 'airborne') feat = fly;
-            if (t === 'chaos') feat = w.introduces.filter((c) => !['launcher', 'fan', 'magnet', 'teleporter', 'copycat'].includes(c));
-            if (tag) feat = w.introduces;
+            if (t === 'chaos') feat = starsOf(w).filter((c) => !['launcher', 'fan', 'magnet', 'teleporter', 'copycat'].includes(c));
+            if (tag) feat = starsOf(w);
         }
         out.push({ id, t, target, feat, min, crowd, tag });
     }
@@ -150,6 +171,10 @@ function buildLesson(s: Slot): LevelDef | null {
             maxAttempts: 60,
         });
         if (!lv) continue;
+        if (s.id < SIZES_FROM) {
+            allMedium(lv);
+            if (lv.boxes.some((b) => new Set(b.wants.map((x) => catKey({ ...x }))).size < b.wants.length)) continue;
+        }
         if (validateLevel(lv, { strict: true }).length) continue;
         const r = searchSolutions(lv, new Board(lv), { budget: 300_000, maxSteps: use.length - 1, firstOnly: true });
         if (r.solutions.length || r.capped) continue;
@@ -166,7 +191,7 @@ function build(s: Slot): LevelDef | null {
         { t: s.t, slack: 0.8, feat: s.feat, n: 60 },
         { t: s.t, slack: 1.5, feat: s.feat, n: 60 },
         { t: s.crowd ? 'chaos' : 'mixed', slack: 1.5, feat: s.feat, n: 60 },
-        { t: s.crowd ? 'chaos' : 'combo', slack: 2, feat: w.introduces, n: 120 },
+        { t: s.crowd ? 'chaos' : 'combo', slack: 2, feat: starsOf(w), n: 120 },
         { t: 'transform', slack: 2, feat: s.feat, n: 60 }, // very gentle targets
     ];
     let k = 0;
@@ -179,7 +204,7 @@ function build(s: Slot): LevelDef | null {
                 tier,
                 template: a.t,
                 id: s.id,
-                allowed: w.pool,
+                allowed: poolOf(w),
                 palette: w.palette,
                 pieces,
                 band: [s.target - a.slack, s.target + a.slack],

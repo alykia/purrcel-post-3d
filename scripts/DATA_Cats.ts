@@ -88,10 +88,11 @@ export function sameCat(a: CatAttrs, b: CatAttrs): boolean {
     return catKey(a) === catKey(b);
 }
 
-export function describeCat(a: CatAttrs): string {
+export function describeCat(a: CatAttrs, withSize = true): string {
     const words: string[] = [];
     if (a.fluffy) words.push('fluffy');
-    words.push(SIZE_LABEL[a.size].toLowerCase(), COLOR_LABEL[a.color].toLowerCase());
+    if (withSize) words.push(SIZE_LABEL[a.size].toLowerCase());
+    words.push(COLOR_LABEL[a.color].toLowerCase());
     if (a.form) words.push(FORM_LABEL[a.form].toLowerCase());
     let s = words.join(' ');
     s = s[0].toUpperCase() + s.slice(1);
