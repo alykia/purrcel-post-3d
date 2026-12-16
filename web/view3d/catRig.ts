@@ -41,6 +41,8 @@ export interface CatPose {
     breathe: boolean;
     /** Sitting in a destination (head and ears show). */
     inBox?: boolean;
+    /** Leaning back to look up at the camera (radians). */
+    tilt?: number;
     /** Curled up asleep (bedtime beds). */
     sleepy?: boolean;
 }
@@ -87,23 +89,43 @@ function furMaterial(color: CatColor, form: CatForm | undefined): THREE.MeshStan
     let metal = 0;
     let emissive = '#000000';
     let emissiveI = 0;
-    if (color === 'white') stripe = '#f3e7da';
+    if (color === 'white') {
+        // The sun is warm, which turns white fur beige: a cool base and a little glow keep it white.
+        base = '#f8fbff';
+        stripe = '#dfe3ee';
+        emissive = '#eef3ff';
+        emissiveI = 0.24;
+    }
     if (form === 'robot') {
-        const c = new THREE.Color(pal.fur).lerp(new THREE.Color('#d5dde8'), 0.55);
+        const c = new THREE.Color(pal.fur).lerp(new THREE.Color('#d5dde8'), 0.22);
         base = `#${c.getHexString()}`;
         stripe = '#7d8aa0';
         cream = '#eef2f7';
         pink = '#7ee6ff';
         rough = 0.32;
-        metal = 0.55;
+        metal = 0.35;
+        // Brushed metal pulls light colours towards grey, so white and grey get their own.
+        if (color === 'white') {
+            base = '#fbfdff';
+            stripe = '#a7b4c9';
+            cream = '#ffffff';
+            metal = 0.12;
+        } else if (color === 'grey') {
+            base = '#969cab';
+            stripe = '#4d5568';
+            cream = '#b9c0cd';
+            metal = 0.22;
+        }
     } else if (form === 'ghost') {
-        const c = new THREE.Color(pal.fur).lerp(new THREE.Color('#f3f0ff'), 0.7);
+        // dark coats stay darker, or every ghost would look like a white cat
+        const pale = color === 'black' ? 0.1 : color === 'grey' ? 0.3 : 0.7;
+        const c = new THREE.Color(pal.fur).lerp(new THREE.Color('#f3f0ff'), pale);
         base = `#${c.getHexString()}`;
         stripe = base;
-        cream = '#ffffff';
+        cream = pale < 0.7 ? base : '#ffffff';
         pink = '#e8dcff';
         emissive = '#cfc4ff';
-        emissiveI = 0.45;
+        emissiveI = pale < 0.2 ? 0.05 : pale < 0.7 ? 0.12 : 0.45;
         rough = 0.4;
     } else if (form === 'skeleton') {
         base = '#3b3442';
@@ -111,6 +133,7 @@ function furMaterial(color: CatColor, form: CatForm | undefined): THREE.MeshStan
         cream = '#fff6e6';
         pink = '#6a5a72';
         rough = 0.55;
+        emissiveI = 0;
     } else if (form === 'vampire') {
         const c = new THREE.Color(pal.fur).lerp(new THREE.Color('#e9e2f0'), 0.18);
         base = `#${c.getHexString()}`;
@@ -231,6 +254,8 @@ export class CatRig {
     private sway = new THREE.Vector3();
     private lastPos = new THREE.Vector3(NaN, 0, 0);
     seen = 0;
+    /** Extra-wild fur, so fluffy reads at icon size (0 = as on the board). Set before the first pose. */
+    puff = 0;
 
     constructor() {
         this.root.add(this.turn);
@@ -333,8 +358,19 @@ export class CatRig {
         if (v.coat) {
             v.coat.visible = this.fluffy;
             // armour sits close to the body: shorter fur under it
-            if (this.fluffy) v.coat.look(fur.userData.colors as FurColors, fur, (a.gear ?? []).includes('armour') ? 0.4 : 1, (a.gear ?? []).includes('cloak'));
+            if (this.fluffy) v.coat.look(fur.userData.colors as FurColors, fur, (a.gear ?? []).includes('armour') ? 0.4 : 1, (a.gear ?? []).includes('cloak'), this.puff);
         }
+    }
+
+    /** Put the front paws on their own render layer, so they can be drawn over something. */
+    pawLayer(n: number): void {
+        for (const p of [this.cur?.pawL, this.cur?.pawR]) p?.traverse((o) => o.layers.set(n));
+    }
+
+    /** Put something on this cat that was modelled around it (the courier's hat and bag). */
+    wear(o: THREE.Object3D): void {
+        o.traverse((n) => ((n.userData as { gear?: boolean }).gear = true));
+        this.cur?.root.add(o);
     }
 
     /** Pose for this frame. */
@@ -358,7 +394,7 @@ export class CatRig {
         if (v.coat && this.fluffy) this.ruffle(v.coat, p, time, dt);
         // tilt: belly slides pitch forward, flights roll / tumble
         const bellyPitch = p.belly * 0.2;
-        this.inner.rotation.set(bellyPitch + (p.belly > 0 ? Math.abs(p.rot) * 0.6 : 0), 0, p.belly > 0 ? 0 : -p.rot * 0.9);
+        this.inner.rotation.set(bellyPitch - (p.tilt ?? 0) + (p.belly > 0 ? Math.abs(p.rot) * 0.6 : 0), 0, p.belly > 0 ? 0 : -p.rot * 0.9);
         if (p.inBox) this.inner.position.y -= 0.06;
         // limbs
         const rest = (o: THREE.Object3D | null) => {

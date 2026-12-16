@@ -10,33 +10,30 @@ import { machineName, WorldDef, WORLDS } from '../scripts/DATA_Worlds';
 import { View3D } from './view3d/scene';
 import { loadModel, onModelLoaded } from './view3d/assets';
 import { MenuStage } from './view3d/dioramas';
-import { blit, Thumbs } from './view3d/thumbs';
+import { blit, FLUFF_ROOM, PEEK, Thumbs } from './view3d/thumbs';
+import { BOX_TOP, loadUi, paintPaw, paintShelf, paintToolbox } from './view3d/uiArt';
+import { Avoid, bubbleArt, coverCost, placeWishes, Rect } from './wishes';
 import { Progress, worldFor } from './progress';
 import { applyTheme, Screens } from './screens';
 import { Music } from './music';
 import { CLASSIC_COLORS, FORM_LABEL, SPOOKY_FORMS, CatForm } from '../scripts/DATA_Cats';
-import { FAIL_MESSAGES, SUCCESS_MESSAGES, SUCCESS_SUBTITLES } from '../scripts/DATA_Messages';
+import { FAIL_MESSAGES, HINT_CHAT, HINT_LINES, SUCCESS_MESSAGES, SUCCESS_SUBTITLES } from '../scripts/DATA_Messages';
 import { Board } from '../scripts/SIM_Board';
 import { Mood, SimEvent, SimResult, simulate } from '../scripts/SIM_Run';
-import { Dir, hash, opposite, rotCW } from '../scripts/SIM_Types';
+import { Dir, hash, opposite, rotCW, DX, DY } from '../scripts/SIM_Types';
 import { Sfx } from './audio';
 import { generateLevel, TEMPLATES, TemplateId, Tier } from '../scripts/GEN_Generator';
 import { validateLevel } from '../scripts/GEN_Validate';
 import { analyzeDifficulty, curveFor } from '../scripts/GEN_Difficulty';
 import { catPreviewCanvas } from './catArt';
+import { boardKey, diagnose, Hint, hintCount, HintScene, matches, nextHint, runKey } from './hints';
 import { ICONS } from './icons';
 import { BOX_TAG_COLORS, drawMachine, PAINT_SWATCH, PAD_COLORS } from './machineArt';
 import { BoardView, Mode, Preview } from './render';
+import { probeRoute } from './route';
 
 /** Seconds per tick at 1x speed (one tile of walking). */
 const TICK_SECONDS = 0.5;
-
-/** Icons drawn inside the paw's big pad (viewBox of the paw SVG). */
-const PAW_ICONS = {
-    play: '<path d="M43 56 L62 66.5 L43 77 Z" />',
-    stop: '<rect x="41" y="57" width="18" height="18" rx="3" />',
-    retry: '<path d="M60 63 A11 11 0 1 1 52 56" fill="none" stroke-width="5" /><path d="M48 50 L56 56 L48 61 Z" />',
-};
 
 interface Piece {
     type: ComponentType;
@@ -57,6 +54,8 @@ interface Drag {
     active: boolean;
     pointerId: number;
     touch: boolean;
+    /** Pressed on the bin: a tap removes the machine, a drag still moves it. */
+    bin?: boolean;
 }
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -64,7 +63,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 export class Game {
     private sfx = new Sfx();
     private view: BoardView;
-    /** Current level number (1-170, counted across the worlds). */
+    /** Current level number (1-180, counted across the worlds). */
     private levelNo = 1;
     readonly prog = new Progress();
     private world: WorldDef = WORLDS[0];
@@ -72,8 +71,13 @@ export class Game {
     private screens!: Screens;
     private stage: MenuStage | null = null;
     private thumbs: Thumbs | null = null;
-    /** Hint progress on this level: which reference piece and how far the hints went. */
-    private hint: { key: string; step: number } | null = null;
+    /** The last failed try, which is what earns a hint. `same`: it went like one that already did. */
+    private lastTry: { level: number; sim: SimResult; run: string; same: boolean } | null = null;
+    /** The bulb was just answered: pressing it again gets a joke, then the same hint again. */
+    private hintSaid = false;
+    /** The failed try the cat commented on with no hints left. */
+    private outSaid = '';
+    private chatAt = 0;
     private hintGhost: Placement | null = null;
     private dev = new URLSearchParams(location.search).has('dev');
     private level!: LevelDef;
@@ -104,6 +108,16 @@ export class Game {
     private canvas = $<HTMLCanvasElement>('board');
     private ghost = $<HTMLCanvasElement>('ghost');
     private toolbar = $<HTMLElement>('toolbar');
+    private bin = $<HTMLButtonElement>('btnBin');
+    /** The thought bubbles: one per delivery spot (its size, and where it floats now). */
+    private wishes: { box: string; el: HTMLElement; bar: number; w: number; h: number; at?: Rect; art?: string }[] = [];
+    private wishS = 0;
+    /** Spots whose bubble hangs under them. */
+    private bubbleBelow = new Set<string>();
+    /** Where the pointing helper cat, its words and its sign are (a bubble under them goes see-through). */
+    private peekRects: Rect[] = [];
+    /** The helper cat: what it points at (null = just talking), and whether it waits for the first move. */
+    private peek: { cell: { x: number; y: number } | null; opening: boolean } | null = null;
 
     constructor() {
         this.view = new BoardView(this.canvas);
@@ -115,6 +129,7 @@ export class Game {
         }
         void loadModel('mochi-cat');
         void loadModel('slide-v2');
+        void loadModel('moments');
         void loadModel('workshop-kit').then(() => {
             // then the other finished world kits, quietly, for the map islands, icons and accessories
             const later = () => KITS_READY.forEach((k, i) => setTimeout(() => void loadModel(`${k}-kit`), 400 * i));
@@ -134,6 +149,7 @@ export class Game {
             sfx: this.sfx,
             music: this.music,
             stage: this.stage,
+            thumbs: this.thumbs,
             playLevel: (n) => this.playLevel(n),
             applySettings: () => this.applySettings(),
             leaveLevel: () => this.leaveLevel(),
@@ -153,13 +169,20 @@ export class Game {
             // a model just arrived: rebuild the menu scene / thumbnails with it
             this.thumbs?.invalidate();
             if (this.level) {
-                this.buildOrder();
+                this.buildShelf();
+                this.buildWishes();
                 this.buildTray();
                 this.refreshUi();
+                if (this.peek) this.paintPeek();
             }
+            this.screens.paintPause();
             if (this.screens.screen === 'menu') this.stage?.showMenu();
             else if (this.screens.screen === 'map') this.screens.showMap();
             else if (this.screens.screen === 'world') this.screens.layout();
+            else if (this.screens.screen === 'credits') {
+                this.stage?.showCredits();
+                this.screens.layout();
+            }
         });
         new ResizeObserver(() => this.relayout()).observe(this.wrap);
         let last = performance.now();
@@ -226,15 +249,18 @@ export class Game {
     private loadLevel(n: number, def?: LevelDef): void {
         this.levelNo = n;
         this.level = def ?? WORLD_LEVELS[n - 1];
-        this.hint = null;
+        if (def) this.prog.setHints(def.id, null); // a generated level: always a new one
+        this.hintSaid = false;
         this.hintGhost = null;
         this.hideTip();
+        this.wishes = []; // the last level's bubbles
         this.board = new Board(this.level);
         const world = worldFor(n);
         this.world = world;
         applyTheme(world);
         this.music.play(world.id);
         if (this.view.three) {
+            loadUi(world);
             void loadModel(`${world.id}-kit`);
             this.view.three.setWorld(world);
             this.view.three.setBoard(this.board);
@@ -252,12 +278,13 @@ export class Game {
         this.view.fx.clear();
         $('levelNum').textContent = this.levelLabel(n);
         $('levelName').textContent = this.level.name;
-        $('hint').textContent = this.level.hint;
-        this.buildOrder();
+        this.buildShelf();
         this.buildTray();
         this.hideModals();
         this.relayout();
         this.refreshUi();
+        // the helper cat says the level's opening line until the first machine is picked up
+        if (this.level.hint && !mine.length) this.say(this.level.hint, { opening: true });
     }
 
     /** Where the canvas sits relative to the board area (it bleeds out a little). */
@@ -276,24 +303,31 @@ export class Game {
         });
     }
 
-    private relayout(): void {
+    /** `roomTop`: how far the board moves down so a top-row goal's bubble fits above it. */
+    private relayout(roomTop = 0): void {
         this.fitTitle();
         const r = this.wrap.getBoundingClientRect();
         // The canvas bleeds into the page's side padding so cats at the doors are never cut off.
-        // It also reaches up over the hint line, so tall cats waiting at a top door keep their ears.
+        // It also reaches up over the shelf, so tall cats waiting at a top door keep their ears.
         const bleed = Math.max(0, Math.min(10, (window.innerWidth - r.width) / 2));
-        const bleedTop = Math.max(0, Math.min(36, r.top - $('hint').getBoundingClientRect().top));
+        const bleedTop = Math.max(0, Math.min(36, r.top - $('shelf').getBoundingClientRect().top));
         this.canvasOff = { x: bleed, y: bleedTop };
         this.canvas.style.left = `${-bleed}px`;
         this.canvas.style.top = `${-bleedTop}px`;
         this.canvas.style.width = `${r.width + bleed * 2}px`;
         this.canvas.style.height = `${r.height + bleedTop}px`;
-        this.view.layout(this.board, r.width + bleed * 2, r.height + bleedTop, bleed, bleedTop);
+        this.view.layout(this.board, r.width + bleed * 2, r.height + bleedTop, bleed, bleedTop, roomTop);
         const cr = this.canvas.getBoundingClientRect();
         this.view.pageX = cr.left;
         this.view.pageY = cr.top;
         this.view.three?.layout(window.innerWidth, window.innerHeight, { ox: cr.left + this.view.ox, oy: cr.top + this.view.oy, Sx: this.view.Sx, Sy: this.view.Sy });
+        if (document.body.classList.contains('won')) this.view.three?.moveCloseUp(this.winSpot());
+        this.paintBox();
+        const short = !this.wishes.length || this.wishS !== this.view.S ? this.buildWishes() : this.placeWishBubbles();
+        if (short > 1 && roomTop < 80) return this.relayout(roomTop + short);
         this.placeToolbar();
+        this.placePeek();
+        this.placeRailMsg();
     }
 
     /** Save finished levels and settings. */
@@ -305,10 +339,10 @@ export class Game {
 
     private buildStaticUi(): void {
         $('btnLevels').innerHTML = `${ICONS.burger}<small>Menu</small>`;
-        $('btnHint').innerHTML = ICONS.bulb;
+        $('btnHint').innerHTML = `${ICONS.bulb}<i class="hintsLeft"></i>`;
         $('btnUndo').querySelector('span')!.innerHTML = ICONS.undo;
         $('btnReset').querySelector('span')!.innerHTML = ICONS.reset;
-        document.querySelectorAll('.stamps i').forEach((i) => (i.innerHTML = ICONS.paw));
+        this.bin.innerHTML = ICONS.trash;
         this.updateSoundIcon();
     }
 
@@ -316,103 +350,254 @@ export class Game {
         $('btnSound').innerHTML = this.sfx.muted ? ICONS.soundOff : ICONS.soundOn;
     }
 
-    /** The order card. `shrink` is how many sizes to step down so everything fits (see the end). */
-    private buildOrder(shrink = 0): void {
-        const el = $('order');
-        el.innerHTML = '';
-        const inCol = document.createElement('div');
-        inCol.className = 'orderIn';
-        const inLbl = document.createElement('span');
-        inLbl.className = 'orderLbl';
-        inLbl.textContent = 'IN';
-        inCol.appendChild(inLbl);
-        const inCats = document.createElement('div');
-        inCats.className = 'orderCats';
-        // identical incoming cats are shown once with a count
-        // With several start spots, cats are listed per spot, each with its spot's colour tag.
-        const multi = this.board.doors.length > 1 || this.board.doors.some((d) => d.isPad);
-        const incoming: { c: CatAttrs; n: number; spot: number }[] = [];
+    /** Cats are drawn at their real proportions: size is half of what an order is about. */
+    private static readonly CAT_PX = { small: 0.74, medium: 1, large: 1.26 };
+
+    private catFigure(c: CatAttrs, px: number, mood: Mood | null): HTMLElement {
+        const fig = document.createElement('figure');
+        fig.appendChild(this.catIcon(c, Math.round(px * Game.CAT_PX[c.size]), mood));
+        fig.setAttribute('role', 'img');
+        fig.setAttribute('aria-label', describeCat(c));
+        const s = document.createElement('i');
+        s.className = 'sizeTag';
+        s.textContent = c.size[0].toUpperCase();
+        fig.appendChild(s);
+        return fig;
+    }
+
+    /** The shelf above the board: every cat that will come in, in order, grouped by start spot. */
+    private buildShelf(): void {
+        const row = $('shelfCats');
+        row.innerHTML = '';
+        const multi = this.board.doors.length > 1;
+        const px = this.short() ? 50 : 64;
         this.board.doors.forEach((d, di) => {
-            for (const c of d.cats) {
-                const same = incoming.find((x) => describeCat(x.c) === describeCat(c) && (!multi || x.spot === di));
-                if (same) same.n++;
-                else incoming.push({ c, n: 1, spot: di });
-            }
-        });
-        const figures = incoming.length + this.board.boxes.reduce((n, b) => n + b.wants.length, 0);
-        // sizes 0-1: roomy; 2-3: small captions; 4: no captions, a size badge on each cat instead
-        const sizes = [52, 46, 38, 32, 34, 28];
-        const step = Math.min(sizes.length - 1, (figures <= 3 ? 0 : figures <= 4 ? 1 : 2) + shrink);
-        const compact = step >= 2;
-        const mini = step >= 4;
-        el.classList.toggle('wide', step === 0);
-        el.classList.toggle('mini', mini);
-        const caption = (c: { size: CatAttrs['size'] }, n: number, text: string): string => `${n > 1 ? `<b>${n}×</b> ` : ''}${mini ? c.size[0].toUpperCase() : text}`;
-        el.classList.toggle('compact', compact);
-        // the order is the goal: show the cats as big as the card allows
-        const px = sizes[step];
-        for (const { c, n, spot } of incoming) {
-            const fig = document.createElement('figure');
-            fig.style.setProperty('--px', `${px}px`);
+            const group = document.createElement('div');
+            group.className = 'shelfGroup';
+            d.cats.forEach((c, i) => {
+                const fig = this.catFigure(c, px, null);
+                fig.dataset.door = String(di);
+                fig.dataset.nth = String(i);
+                group.appendChild(fig);
+            });
             if (multi) {
-                const d = this.board.doors[spot];
                 const tag = document.createElement('i');
-                tag.className = `startTag${d.isPad ? ' pad' : ''}`;
-                tag.style.setProperty('--c', d.isPad ? PAD_COLORS[spot % PAD_COLORS.length] : '#ffcf8a');
+                tag.className = 'startTag';
+                tag.style.setProperty('--c', d.isPad ? PAD_COLORS[di % PAD_COLORS.length] : '#ffcf8a');
                 tag.title = d.isPad ? 'starts on a cushion' : 'comes in through a door';
-                fig.append(this.catIcon(c, px), tag);
-            } else fig.appendChild(this.catIcon(c, px));
-            fig.title = describeCat(c);
-            const cap = document.createElement('figcaption');
-            cap.innerHTML = caption(c, n, describeCat(c));
-            fig.appendChild(cap);
-            inCats.appendChild(fig);
+                group.appendChild(tag);
+            }
+            row.appendChild(group);
+        });
+        const art = $<HTMLCanvasElement>('shelfArt');
+        const w = Math.min($('shelf').clientWidth, Math.max(170, row.offsetWidth + 60));
+        art.classList.toggle('plain', !this.thumbs);
+        if (this.thumbs) paintShelf(art, this.thumbs, this.world, w);
+        else art.style.width = `${w}px`;
+    }
+
+    private short(): boolean {
+        return window.innerHeight <= 700;
+    }
+
+    /** Goal cats exaggerate their sizes a little more than the real ones. */
+    private static readonly PEEK_SIZE = { small: 0.7, medium: 1, large: 1.34 };
+
+    /** One goal cat behind the letter bar: `body` is how wide a medium cat is, in px. */
+    private peeker(c: CatAttrs, body: number, bar: number): HTMLElement {
+        const fig = document.createElement('figure');
+        const k = Game.PEEK_SIZE[c.size];
+        const unit = (body / PEEK.body) * k; // px per cat-unit
+        const shot = this.thumbs?.peek(c);
+        const add = (cv: HTMLCanvasElement, size: number, under: number, cls: string) => {
+            // `under`: how far the picture reaches below the top of the bar
+            cv.className = cls;
+            cv.style.bottom = `${bar - under}px`;
+            cv.style.marginLeft = `${-size / 2}px`;
+            if (cls === 'cat') cv.style.clipPath = `inset(0 0 ${Math.max(0, under - bar * 0.6)}px 0)`;
+            fig.appendChild(cv);
+        };
+        if (shot) {
+            const size = Math.round(PEEK.frame * unit);
+            const under = size / 2 - PEEK.ledge * unit;
+            for (const [cls, src] of [['cat', shot.cat], ['paws', shot.paws]] as const) {
+                const cv = document.createElement('canvas');
+                blit(cv, src, size);
+                add(cv, size, under, cls);
+            }
+        } else {
+            const size = Math.round(body * 1.25 * k);
+            add(catPreviewCanvas(c, size, 'happy'), size, size * 0.12, 'cat');
         }
-        inCol.appendChild(inCats);
-        el.appendChild(inCol);
+        fig.style.width = `${Math.round(body * k * (c.fluffy ? 1.14 : 1.02))}px`;
+        // up to its ears, or to what it wears on its head
+        const g = c.gear ?? [];
+        const hat = g.includes('crown') ? 0.24 : g.includes('antenna') ? 0.26 : c.form === 'robot' ? 0.2 : g.includes('armour') ? 0.1 : 0;
+        fig.style.height = `${Math.round(bar + unit * (0.5 + (c.fluffy ? 0.04 : 0) + hat) + 6)}px`;
+        return fig;
+    }
 
-        const arrow = document.createElement('div');
-        arrow.className = 'orderArrow';
-        arrow.innerHTML = ICONS.arrow;
-        el.appendChild(arrow);
-
-        const boxes = document.createElement('div');
-        boxes.className = 'orderBoxes';
+    /** What each delivery spot wants: its cats popping out over a plate with their size letters. Returns what `placeWishBubbles` does. */
+    private buildWishes(): number {
+        const layer = $('wishes');
+        layer.innerHTML = '';
+        this.wishes = [];
+        this.wishS = this.view.S;
         for (const b of this.board.boxes) {
-            const card = document.createElement('div');
-            card.className = 'orderBox';
-            card.dataset.box = b.id;
+            const el = document.createElement('div');
+            el.className = 'wish';
+            el.dataset.box = b.id;
+            el.style.setProperty('--c', BOX_TAG_COLORS[b.index % BOX_TAG_COLORS.length]);
+            const body = Math.max(26, Math.min(38, this.view.S * 0.56)) * (b.wants.length > 2 ? 0.84 : b.wants.length > 1 ? 0.92 : 1);
+            const bar = Math.round(Math.max(17, body * 0.56));
+            el.style.setProperty('--bar', `${bar}px`);
+            const row = document.createElement('div');
+            row.className = 'wishCats';
+            b.wants.forEach((w, i) => {
+                const fig = this.peeker({ color: w.color, size: w.size, fluffy: w.fluffy, form: w.form, gear: w.gear }, body, bar);
+                const label = document.createElement('b');
+                label.innerHTML = w.size[0].toUpperCase() + (w.count > 1 ? `<small>×${w.count}</small>` : '');
+                if (w.fluffy) {
+                    label.appendChild(this.fluffMark(w.size, bar, b.wants.length > 1 ? 0 : parseFloat(fig.style.width)));
+                    // the small cat's column is narrow: the letters after it move over a little
+                    if (i > 0) label.style.translate = `${Math.round(bar * 0.17)}px`;
+                }
+                fig.appendChild(label);
+                if (w.count > 1) fig.style.minWidth = `${Math.round(bar * 1.75)}px`;
+                row.appendChild(fig);
+            });
             const tag = document.createElement('span');
             tag.className = 'tag';
-            tag.style.background = BOX_TAG_COLORS[b.index % BOX_TAG_COLORS.length];
             tag.textContent = b.id;
-            card.appendChild(tag);
-            for (const w of b.wants) {
-                const fig = document.createElement('figure');
-                fig.appendChild(this.catIcon({ color: w.color, size: w.size, fluffy: w.fluffy, form: w.form, gear: w.gear }, px, 'happy'));
-                const cap = document.createElement('figcaption');
-                cap.innerHTML = caption(w, w.count, describeCat(w));
-                fig.title = describeCat(w);
-                fig.appendChild(cap);
-                card.appendChild(fig);
-            }
-            const check = document.createElement('i');
-            check.className = 'boxCheck';
-            card.appendChild(check);
-            boxes.appendChild(card);
+            el.append(row, tag);
+            el.setAttribute('role', 'img');
+            el.setAttribute('aria-label', `${this.world.destName} ${b.id} wants ${b.wants.map((w) => `${w.count} ${describeCat(w)}`).join(', ')}`);
+            layer.appendChild(el);
+            const w = Math.max(Math.round(bar * 1.8), Math.round(row.offsetWidth + 8));
+            const h = Math.round(row.offsetHeight);
+            el.style.width = `${w}px`;
+            el.style.height = `${h}px`;
+            this.wishes.push({ box: b.id, el, bar, w, h });
         }
-        el.appendChild(boxes);
-        const tooTall = [...el.querySelectorAll('figure')].some((f) => f.offsetHeight > el.clientHeight - 14);
-        const over = tooTall || boxes.scrollWidth > boxes.clientWidth + 1 || el.scrollWidth > el.clientWidth + 1;
-        if (over && step < sizes.length - 1) this.buildOrder(shrink + 1);
+        return this.placeWishBubbles();
+    }
+
+    /** "Make this one fluffy": a tiny Fluffifier beside the size letter, fitted to the room the plate has. */
+    private fluffMark(size: CatAttrs['size'], bar: number, room: number): HTMLCanvasElement {
+        const c = document.createElement('canvas');
+        c.className = 'fluffMark';
+        const letter = bar * { small: 0.56, medium: 0.8, large: 0.5 }[size];
+        const px = Math.round(Math.max(bar * 0.86, Math.min(bar * 1.12, room - letter - 4)));
+        this.paintMachineIcon(c, { type: 'fluff', dir: 0 }, px, true);
+        return c;
+    }
+
+    /** A tile's rectangle in board-area coordinates. */
+    private tileRect(x: number, y: number): Rect {
+        const c = this.view.cellCenter(x, y);
+        return { x: c.x - this.canvasOff.x - this.view.Sx / 2, y: c.y - this.canvasOff.y - this.view.Sy / 2, w: this.view.Sx, h: this.view.Sy };
+    }
+
+    /** What a floating bubble should stay off. */
+    private boardAvoid(): Avoid[] {
+        const b = this.board;
+        const out: Avoid[] = [];
+        const add = (x: number, y: number, cost: number) => b.inside(x, y) && out.push({ ...this.tileRect(x, y), cost });
+        for (let y = 0; y < b.h; y++) {
+            for (let x = 0; x < b.w; x++) {
+                if (b.tiles[y][x] === 'crate') add(x, y, 2.5);
+                else if (b.tiles[y][x] === 'puddle') add(x, y, 1.6);
+            }
+        }
+        for (const d of b.doors) {
+            add(d.x, d.y, 16);
+            if (d.isPad) add(d.ox, d.oy, 16);
+            else add(d.x + DX[d.dir], d.y + DY[d.dir], 6); // the start arrow
+        }
+        for (const q of b.boxes) add(q.x, q.y, 8);
+        return out;
+    }
+
+    /**
+     * A bubble keeps its place for the whole level (one that jumps aside looks like a blocked
+     * tile). When something is under it, it goes see-through instead.
+     */
+    private fadeWishes(): void {
+        const under: Rect[] = [...this.peekRects];
+        const tile = (p: { x: number; y: number }) => under.push(this.tileRect(p.x, p.y));
+        if (this.mode === 'edit') {
+            this.placements.filter((p) => p !== this.drag?.from || !this.drag?.active).forEach(tile);
+            if (this.hintGhost) tile(this.hintGhost);
+        } else (this.sim?.outcome.fails ?? []).filter((q) => q.cat !== undefined && !this.board.boxes.some((b) => b.x === q.x && b.y === q.y)).forEach(tile);
+        const aim = this.mode === 'edit' && this.hover ? this.tileRect(this.hover.x, this.hover.y) : null;
+        const covers = (r: Rect, q: Rect, part: number) => {
+            const w = Math.min(r.x + r.w, q.x + q.w) - Math.max(r.x, q.x);
+            const h = Math.min(r.y + r.h, q.y + q.h) - Math.max(r.y, q.y);
+            return w > 0 && h > 0 && w * h > Math.min(r.w * r.h, q.w * q.h) * part;
+        };
+        for (const w of this.wishes) {
+            if (!w.at) continue;
+            const at = w.at;
+            const over = under.some((q) => covers(at, q, 0.14));
+            const aimed = !!aim && covers(at, aim, 0.14);
+            w.el.classList.toggle('over', over);
+            w.el.classList.toggle('aimed', aimed);
+        }
+    }
+
+    /** Puts every bubble at its spot. Returns how many px the highest one is short of room at the top. */
+    private placeWishBubbles(): number {
+        if (!this.wishes.length) return 0;
+        const spots = this.wishes.map((w) => {
+            const b = this.board.boxes.find((q) => q.id === w.box)!;
+            return { spot: this.tileRect(b.x, b.y), w: w.w, h: w.h, reach: Math.max(0, w.w / 2 - w.bar * 0.7) };
+        });
+        // (its top edge stays clear of the shelf's IN sign)
+        const area = { x: 3, y: 3, w: this.wrap.clientWidth - 6, h: this.wrap.clientHeight - 7 };
+        // a bubble stays all level, so hiding an obstacle or a puddle (the cheap ones) counts double
+        const avoid = this.boardAvoid().map((q) => (q.cost < 3 ? { ...q, cost: q.cost * 2 } : q));
+        const at = placeWishes(spots, avoid, area);
+        let short = 0;
+        this.bubbleBelow = new Set(this.wishes.filter((_, i) => at[i].below).map((w) => w.box));
+        this.wishes.forEach((w, i) => {
+            const { r, below } = at[i];
+            const s = spots[i].spot;
+            w.at = r;
+            short = Math.max(short, area.y - r.y);
+            w.el.style.transform = `translate(${r.x}px, ${r.y}px)`;
+            // the tail ends in the middle of the spot
+            const mid = s.y + s.h * (below ? 0.53 : 0.47);
+            const art = bubbleArt(w.w, w.h, w.bar, s.x + s.w / 2 - r.x, below ? r.y - mid : mid - r.y - r.h, below);
+            if (art.back + art.front !== w.art) {
+                w.art = art.back + art.front;
+                w.el.querySelectorAll(':scope > svg').forEach((e) => e.remove());
+                w.el.insertAdjacentHTML('afterbegin', w.art);
+            }
+        });
+        this.fadeWishes();
+        return Math.ceil(short);
+    }
+
+    /** The toolbox picture behind the tray. */
+    private paintBox(): void {
+        const art = $<HTMLCanvasElement>('boxArt');
+        art.classList.toggle('plain', !this.thumbs);
+        if (!this.thumbs) return;
+        const tray = $('tray').offsetHeight;
+        const w = $('bottom').offsetWidth + 12;
+        const n = Math.max(1, this.level.tray.length);
+        paintToolbox(art, this.thumbs, this.world, w, tray, n);
+        art.style.top = `${$('tray').offsetTop - BOX_TOP}px`;
     }
 
     private buildTray(): void {
         const tray = $('tray');
         tray.innerHTML = '';
+        tray.style.setProperty('--n', String(Math.max(1, this.level.tray.length)));
         // Many machine types: narrower cards so they all fit on a phone (the tray's height never
         // changes). From 7 types the names go and the distinct machine shapes speak for themselves.
         const n = this.level.tray.length;
+        tray.classList.toggle('five', n === 5);
         tray.classList.toggle('many', n >= 6);
         tray.classList.toggle('lots', n >= 7);
         for (const item of this.level.tray) {
@@ -425,7 +610,7 @@ export class Game {
             b.title = def.blurb;
             b.setAttribute('aria-label', `${label}: ${def.blurb}`);
             const icon = document.createElement('canvas');
-            this.paintMachineIcon(icon, this.pieceFor(item), 42);
+            this.paintMachineIcon(icon, this.pieceFor(item), this.short() ? 40 : 50);
             b.appendChild(icon);
             const name = document.createElement('span');
             name.className = 'name';
@@ -437,15 +622,16 @@ export class Game {
             b.addEventListener('pointerdown', (e) => this.onTrayDown(e, item));
             tray.appendChild(b);
         }
+        this.paintBox();
     }
 
-    private paintMachineIcon(c: HTMLCanvasElement, piece: Piece, px: number): void {
+    private paintMachineIcon(c: HTMLCanvasElement, piece: Piece, px: number, tiny = false): void {
         const dpr = Math.min(3, window.devicePixelRatio || 1);
         c.width = Math.round(px * dpr);
         c.height = Math.round(px * dpr);
         c.style.width = `${px}px`;
         c.style.height = `${px}px`;
-        const shot = this.thumbs?.machine(piece, this.world, this.world.theme.accent);
+        const shot = this.thumbs?.machine(piece, this.world, this.world.theme.accent, tiny);
         if (shot) {
             blit(c, shot, px);
             return;
@@ -462,7 +648,12 @@ export class Game {
         const shot = this.thumbs?.cat(a, mood);
         if (!shot) return catPreviewCanvas(a, px, mood);
         const c = document.createElement('canvas');
-        blit(c, shot, px);
+        if (a.fluffy) {
+            // the fur sticks out past the usual frame: same cat size, same room in the row
+            const big = Math.round(px * FLUFF_ROOM);
+            blit(c, shot, big);
+            c.style.margin = `${px - big}px ${(px - big) / 2}px 0`;
+        } else blit(c, shot, px);
         return c;
     }
 
@@ -498,35 +689,62 @@ export class Game {
         });
         const play = $<HTMLButtonElement>('btnPlay');
         const pawState = editing ? 'play' : this.mode === 'run' ? 'stop' : 'retry';
-        $('pawIcon').innerHTML = PAW_ICONS[pawState];
         play.title = editing ? 'Play (Space)' : this.mode === 'run' ? 'Stop (Space)' : 'Back to building (Space)';
         play.setAttribute('aria-label', editing ? 'Play' : this.mode === 'run' ? 'Stop' : 'Retry');
         play.classList.toggle('stop', pawState === 'stop');
         play.classList.toggle('retry', pawState === 'retry');
-        $<HTMLButtonElement>('btnHint').disabled = !editing;
+        const bulb = $<HTMLButtonElement>('btnHint');
+        const hints = this.hintsLeft();
+        bulb.disabled = !editing;
+        bulb.classList.toggle('none', hints === 0);
+        bulb.querySelector('.hintsLeft')!.textContent = String(hints);
+        bulb.title = hints === 1 ? 'Hint (1 left)' : `Hint (${hints} left)`;
+        bulb.setAttribute('aria-label', bulb.title);
         const allPlaced = this.level.tray.every((t) => this.remaining(t) === 0);
         play.classList.toggle('ready', editing && allPlaced);
         $<HTMLButtonElement>('btnUndo').disabled = !editing || this.undoStack.length === 0;
         $<HTMLButtonElement>('btnReset').disabled = !editing || mine === 0;
         $('btnSpeed').querySelector('.speedLbl')!.textContent = `${this.speed}×`;
         document.body.classList.toggle('running', !editing);
-        $('banner').classList.toggle('hidden', !(this.mode === 'result' && this.sim && !this.sim.outcome.success));
+        const failed = this.mode === 'result' && !!this.sim && !this.sim.outcome.success;
+        document.body.classList.toggle('failed', failed);
+        $('railMsg').classList.toggle('hidden', !failed);
+        $('pawLabel').classList.toggle('hidden', !failed);
+        const w = $('wishes').classList;
+        w.toggle('away', this.mode === 'run' || (this.mode === 'result' && !failed));
+        w.toggle('faint', editing && (!!this.drag?.active || !!this.armed));
+        this.fadeWishes();
         this.updateOrderChecks();
         this.renderToolbar();
     }
 
+    /** Shelf cats leave as they set off; after a failed run the unhappy spots say so. */
     private updateOrderChecks(): void {
-        document.querySelectorAll<HTMLElement>('.orderBox').forEach((card) => {
-            card.classList.remove('ok', 'bad');
-            if (!this.sim || this.mode === 'edit') return;
-            const id = card.dataset.box!;
-            const box = this.board.boxes.find((b) => b.id === id)!;
-            const got = this.sim.events.filter((e) => e.type === 'deliver' && e.box === id && e.t <= this.runT).length;
-            const wrong = this.sim.events.some((e) => e.type === 'wrong' && e.box === id && e.t <= this.runT);
-            const total = box.wants.reduce((n, w) => n + w.count, 0);
-            if (wrong) card.classList.add('bad');
-            else if (got >= total) card.classList.add('ok');
+        const running = !!this.sim && this.mode !== 'edit';
+        document.querySelectorAll<HTMLElement>('#shelfCats figure').forEach((fig) => {
+            let gone = false;
+            // (a failed run brings them back for another go)
+            if (running && !(this.mode === 'result' && !this.sim!.outcome.success)) {
+                const d = this.board.doors[Number(fig.dataset.door)];
+                const mine = this.sim!.cats.filter((c) => c.parent === null && c.moves[0]?.fx === d.ox && c.moves[0]?.fy === d.oy).sort((a, b) => a.t0 - b.t0);
+                const c = mine[Number(fig.dataset.nth)];
+                gone = !!c && c.t0 <= this.runT;
+            }
+            fig.classList.toggle('gone', gone);
         });
+        for (const w of this.wishes) {
+            let ok = false;
+            let bad = false;
+            if (running && this.mode === 'result') {
+                const box = this.board.boxes.find((b) => b.id === w.box)!;
+                const got = this.sim!.events.filter((e) => e.type === 'deliver' && e.box === w.box).length;
+                const wrong = this.sim!.events.some((e) => e.type === 'wrong' && e.box === w.box);
+                ok = !wrong && got >= box.wants.reduce((n, q) => n + q.count, 0);
+                bad = !ok;
+            }
+            w.el.classList.toggle('ok', ok);
+            w.el.classList.toggle('bad', bad);
+        }
     }
 
     // ------------------------------------------------------------------ toolbar (selected machine)
@@ -536,6 +754,7 @@ export class Game {
         const p = this.selected;
         if (!p || this.mode !== 'edit' || p.fixed || this.drag?.active) {
             tb.classList.add('hidden');
+            this.bin.classList.add('hidden');
             return;
         }
         const def = COMPONENTS[p.type];
@@ -583,26 +802,34 @@ export class Game {
             }
             tb.appendChild(pal);
         }
-        btn(ICONS.trash, 'Remove (Delete)', () => this.removePlacement(p), 'danger');
-        tb.classList.remove('hidden');
+        // removing sits on the machine itself, away from the choices
+        this.bin.classList.remove('hidden');
+        tb.classList.toggle('hidden', !tb.childElementCount);
         this.placeToolbar();
     }
 
     private placeToolbar(): void {
         const p = this.selected;
-        if (!p || this.toolbar.classList.contains('hidden')) return;
+        if (!p || this.bin.classList.contains('hidden')) return;
         // canvas coordinates -> board-area (wrap) coordinates
         const cc = this.view.cellCenter(p.x, p.y);
         const c = { x: cc.x - this.canvasOff.x, y: cc.y - this.canvasOff.y };
         const S = this.view.S;
+        const W = this.wrap.clientWidth;
+        this.bin.style.left = `${Math.min(W - 16, c.x + S * 0.42)}px`;
+        this.bin.style.top = `${c.y + S * 0.4}px`;
+        if (this.toolbar.classList.contains('hidden')) return;
         const w = this.toolbar.offsetWidth;
         const h = this.toolbar.offsetHeight;
-        const W = this.wrap.clientWidth;
-        let top = c.y - S * 0.62 - h - 14;
-        if (top < 4) top = c.y + S * 0.6 + 6;
-        const left = Math.max(4, Math.min(W - w - 4, c.x - w / 2));
+        let top = c.y - S * 0.62 - h - 10;
+        const below = top < -8;
+        if (below) top = c.y + S * 0.78 + 10;
+        const left = Math.max(2, Math.min(W - w - 2, c.x - w / 2));
         this.toolbar.style.left = `${left}px`;
         this.toolbar.style.top = `${top}px`;
+        // the tail always points at the machine
+        this.toolbar.classList.toggle('below', below);
+        this.toolbar.style.setProperty('--tail', `${Math.max(22, Math.min(w - 22, c.x - left))}px`);
     }
 
     // ------------------------------------------------------------------ editing actions
@@ -613,10 +840,12 @@ export class Game {
     }
 
     private changed(): void {
-        // The board changed: old hint bubbles / outlines are stale (the outline stays until its
-        // spot is filled correctly).
+        // The board changed: old hint bubbles are stale. The outline stays until something is put on it.
         this.hideTip();
-        if (this.hintGhost && this.placements.some((p) => this.matches(this.hintGhost!, p))) this.hintGhost = null;
+        this.calmTray();
+        this.hintSaid = false;
+        const ghost = this.hintGhost;
+        if (ghost && this.placements.some((p) => p.x === ghost.x && p.y === ghost.y)) this.hintGhost = null;
         this.memory.set(
             this.level.id,
             this.placements.filter((p) => !p.fixed).map((p) => ({ ...p })),
@@ -642,13 +871,13 @@ export class Game {
         if (this.armed && this.remaining(this.armed) <= 0) this.armed = null;
         this.changed();
         // First Paint Booth of the game: a tiny nudge to open the palette (no colour suggested).
-        if (p.type === 'paint' && !p.color && !this.paintTipShown && !this.level.hint?.includes('Pick a colour')) {
+        if (p.type === 'paint' && !p.color && !this.paintTipShown && !this.level.hint?.toLowerCase().includes('pick a colour')) {
             this.paintTipShown = true;
-            this.showTip('Pick a colour for your kitty!');
+            this.say('Pick a colour for your kitty!');
         }
         if (p.type === 'converter' && !p.form && !this.spellTipShown && !this.level.hint?.toLowerCase().includes('pick')) {
             this.spellTipShown = true;
-            this.showTip('Tap the brew and pick a spell!');
+            this.say('Tap the brew and pick a spell!');
         }
     }
 
@@ -773,10 +1002,6 @@ export class Game {
             }
         });
         $('btnHint').addEventListener('click', () => this.giveHint());
-        $('btnTipAction').addEventListener('click', (e) => {
-            e.stopPropagation();
-            this.showSolution();
-        });
         $('btnUndo').addEventListener('click', () => this.undo());
         $('btnReset').addEventListener('click', () => this.resetBoard());
         $('btnSpeed').addEventListener('click', () => {
@@ -790,31 +1015,37 @@ export class Game {
             this.updateSoundIcon();
             this.sfx.tap();
         });
-        $('btnRetry').addEventListener('click', () => this.backToEdit());
+        // the bin sits on the machine, so dragging from it must drag the machine, not grab the bin
+        this.bin.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const p = this.selected;
+            if (!p || p.fixed || this.mode !== 'edit') return;
+            this.drag = { piece: { type: p.type, dir: p.dir, color: p.color, pair: p.pair }, from: p, sx: e.clientX, sy: e.clientY, active: false, pointerId: e.pointerId, touch: e.pointerType !== 'mouse', bin: true };
+        });
+        this.bin.addEventListener('click', () => {
+            if (this.selected) this.removePlacement(this.selected);
+        });
         $('btnLevels').addEventListener('click', () => {
             this.sfx.tap();
-            this.screens.openPause(`${this.levelLabel(this.levelNo)}: ${this.level.name}`);
-        });
-        $('btnWinMap').addEventListener('click', () => {
-            this.sfx.tap();
-            this.leaveLevel();
-            this.screens.showWorld(worldFor(this.levelNo));
+            this.screens.openPause();
         });
         $('btnNext').addEventListener('click', () => {
-            this.sfx.tap();
+            this.sfx.boop();
             const n = this.levelNo + 1;
-            // the end of a world goes back to the map (the next world opens there)
+            if (this.worldJustDone) {
+                this.worldJustDone = false;
+                this.leaveLevel();
+                this.screens.worldComplete(this.world);
+                return;
+            }
+            // the end of a world (played again) goes back to the map
             if (n > CAMPAIGN_SIZE || worldFor(n) !== worldFor(this.levelNo)) {
                 this.leaveLevel();
                 this.screens.showMap();
                 return;
             }
             this.playLevel(n);
-        });
-        $('btnReplay').addEventListener('click', () => {
-            this.sfx.tap();
-            this.hideModals();
-            this.backToEdit();
         });
 
         this.canvas.addEventListener('pointerdown', (e) => this.onBoardDown(e));
@@ -978,6 +1209,7 @@ export class Game {
             d.active = true;
             this.armed = null;
             this.selected = null;
+            if (this.peek?.opening) this.hideTip();
             this.sfx.pick();
             this.showGhost(d.piece);
             this.refreshUi();
@@ -988,6 +1220,7 @@ export class Game {
         this.ghost.style.transform = `translate(${e.clientX - this.ghost.offsetWidth / 2}px, ${e.clientY - lift - this.ghost.offsetHeight / 2}px) scale(0.92)`;
         const pt = this.localPoint(e);
         this.hover = this.snap(pt.x, pt.y - lift, d.from);
+        this.fadeWishes();
     }
 
     private onUp(e: PointerEvent): void {
@@ -1023,6 +1256,7 @@ export class Game {
             return;
         }
         // A tap.
+        if (d.bin) return; // the bin's own click removes it
         if (d.from) {
             if (this.selected === d.from) {
                 if (isConfigurable(d.from.type)) this.cycleColor(d.from);
@@ -1068,13 +1302,23 @@ export class Game {
         this.armed = null;
         this.attempts++;
         this.view.fx.clear();
-        this.hintGhost = null;
         this.hideTip();
         this.sfx.boop();
         this.refreshUi();
     }
 
+    /** A failed run with something of the player's on the board counts as a try. */
+    private noteTry(sim: SimResult): void {
+        if (!this.placements.some((p) => !p.fixed)) return;
+        const run = runKey(sim);
+        this.lastTry = { level: this.level.id, sim, run, same: this.prog.hintsOf(this.level.id).spent.includes(run) };
+        this.hintSaid = false;
+    }
+
     private backToEdit(): void {
+        // stopped early, but after seeing it go wrong
+        const fail = this.mode === 'run' ? this.sim?.outcome.fail : undefined;
+        if (fail && this.runT >= fail.t) this.noteTry(this.sim!);
         this.mode = 'edit';
         this.sim = null;
         this.later = [];
@@ -1086,6 +1330,7 @@ export class Game {
     private finishRun(): void {
         const sim = this.sim!;
         this.mode = 'result';
+        this.sfx.speed = 1;
         this.resultShownAt = performance.now();
         const S = this.view.S;
         if (sim.outcome.success) {
@@ -1097,7 +1342,10 @@ export class Game {
             }
             const wasWorldDone = this.prog.worldDone(this.world);
             this.done.add(this.levelNo);
-            const worldJustDone = !wasWorldDone && this.prog.worldDone(this.world);
+            this.lastTry = null;
+            this.hintGhost = null;
+            this.prog.setHints(this.level.id, null); // solved: a replay starts with all its hints
+            this.worldJustDone = !wasWorldDone && this.prog.worldDone(this.world);
             this.saveProgress();
             const h = hash(this.level.id * 31 + this.attempts);
             $('winTitle').textContent = SUCCESS_MESSAGES[h % SUCCESS_MESSAGES.length];
@@ -1107,33 +1355,28 @@ export class Game {
                 $('winTitle').textContent = themed[0][h % themed[0].length];
                 $('winSub').textContent = themed[1][(h >>> 3) % themed[1].length];
             }
-            const last = this.levelNo === CAMPAIGN_SIZE;
-            $('win').classList.toggle('finale', last);
-            $('btnNext').textContent = last ? 'World map' : 'Next level';
+            const n = this.levelNo + 1;
+            $('nextLabel').textContent = this.worldJustDone ? (n > CAMPAIGN_SIZE ? 'The end!' : 'Next world') : n > CAMPAIGN_SIZE || worldFor(n) !== this.world ? 'World map' : 'Next level';
             setTimeout(() => {
-                if (this.mode === 'result' && this.sim === sim) {
-                    if (worldJustDone) {
-                        // the whole world is delivered: the big celebration (next world opens on the map)
-                        for (let i = 0; i < 4; i++) setTimeout(() => this.view.fx.confetti(this.canvas.clientWidth * (0.2 + 0.2 * i), this.canvas.clientHeight * 0.3, this.view.S, 40), i * 180);
-                        this.screens.worldComplete(this.world);
-                    } else {
-                        $('win').classList.remove('hidden');
-                        this.liftBoard();
-                    }
+                if (this.mode === 'result' && this.sim === sim && this.screens.screen === 'game') {
+                    this.showWin();
                     this.sfx.meow(1, 'happy');
                 }
-            }, 1700); // let the happy cats in their boxes be admired first
+            }, 1300); // the parcels land first
         } else {
             this.sfx.fail();
+            this.noteTry(sim);
             const f = sim.outcome.fail!;
             const list = FAIL_MESSAGES[f.kind];
-            $('bannerMsg').textContent = list[hash(this.level.id * 7 + this.attempts) % list.length];
+            $('railMsg').textContent = list[hash(this.level.id * 7 + this.attempts) % list.length];
+            this.placeRailMsg();
         }
         this.refreshUi();
     }
 
     private update(dt: number): void {
         this.time += dt;
+        this.sfx.speed = this.mode === 'run' ? this.speed : 1;
         this.doorPoke = this.doorPoke.map((v) => v + dt);
         if (this.mode === 'run' && this.sim) {
             this.runT += (dt / TICK_SECONDS) * this.speed;
@@ -1164,11 +1407,13 @@ export class Game {
                 hintGhost: this.mode === 'edit' ? this.hintGhost : null,
                 trajectory: this.mode === 'edit' ? this.trajectory() : null,
                 fails: this.sim?.outcome.fails ?? null,
+                alarm: this.mode === 'result' && !!this.sim && !this.sim.outcome.success,
                 doorPoke: this.doorPoke,
+                bubbleBelow: this.bubbleBelow,
             },
             dt,
         );
-        if (this.selected && !this.toolbar.classList.contains('hidden')) this.placeToolbar();
+        if (this.selected) this.placeToolbar();
     }
 
     /** Translucent machine where the dragged piece would land. */
@@ -1181,7 +1426,7 @@ export class Game {
     /**
      * Trajectory preview for the directional machine being dragged or edited: a virtual cat
      * runs through the real simulation from that machine (SIM_Run probe), so the preview is
-     * exactly what will happen from there. The view only draws the first few tiles of it.
+     * exactly what will happen from there. The view only draws the start of it (route.ts).
      */
     private trajectory(): { x: number; y: number; sims: SimResult[] } | null {
         let src: Placement | null = null;
@@ -1198,11 +1443,8 @@ export class Game {
         if (!src || !COMPONENTS[src.type].rotations) return null;
         const key = JSON.stringify([src, others]);
         if (this.traj?.key !== key) {
-            const attrs = this.board.doors[0].cats[0];
-            const all = [...others, src];
-            // Copycat: probe from the side so both exits show.
-            const dirs: Dir[] = src.type === 'copycat' ? [((src.dir % 2) + 1) as Dir] : [src.dir];
-            this.traj = { key, sims: dirs.map((dir) => simulate(this.board, all, { probe: { x: src!.x, y: src!.y, dir, attrs } })) };
+            const sim = probeRoute(this.board, others, src);
+            this.traj = { key, sims: sim ? [sim] : [] };
         }
         return { x: src.x, y: src.y, sims: this.traj.sims };
     }
@@ -1259,7 +1501,7 @@ export class Game {
             case 'chonk':
                 this.sfx.chonk();
                 at(TIMING.chonk * 0.8, () => {
-                    this.sfx.pop();
+                    this.sfx.pop(0, 'cork');
                     v.fx.ring(c.x, c.y - S * 0.2, '#b9a6ff', S);
                     v.fx.text(c.x, c.y - S * 1.05, 'CHONK!', '#8f6bff', S, true);
                     v.shake = 3;
@@ -1284,6 +1526,7 @@ export class Game {
                 this.sfx.smol(e.type === 'smolmin');
                 if (e.type === 'smol')
                     at(TIMING.smol * 0.7, () => {
+                        this.sfx.squeeze();
                         v.fx.ring(c.x, c.y - S * 0.15, '#7fdc95', S);
                         v.fx.text(c.x, c.y - S * 0.95, 'smol!', '#2f9a52', S, true);
                     });
@@ -1292,6 +1535,7 @@ export class Game {
             case 'fluff':
                 this.sfx.fluff();
                 at(TIMING.fluff * 0.55, () => {
+                    this.sfx.floof();
                     v.fx.puffRing(c.x, c.y - S * 0.15, '#ffd6ea', S, 8);
                     v.fx.text(c.x, c.y - S * 1.05, 'FLOOF!', '#e0609e', S, true);
                 });
@@ -1310,11 +1554,12 @@ export class Game {
                 v.fx.stars(c.x, c.y - S * 0.2, S, 4);
                 break;
             case 'jam':
+                this.sfx.jam();
                 v.fx.text(c.x, c.y - S * 0.8, 'out of paper', '#3d78b8', S);
                 break;
             case 'gear': {
                 const g = e.gear ?? '';
-                this.sfx.gear(g);
+                this.sfx.machine();
                 const word: Record<string, [string, string]> = {
                     antenna: ['beep boop!', '#7a4fd0'],
                     wings: ['flap flap!', '#7a2a5a'],
@@ -1324,6 +1569,7 @@ export class Game {
                 };
                 const [txt, col] = word[g] ?? ['ta-da!', '#c07a2a'];
                 at(TIMING.gear * 0.5, () => {
+                    this.sfx.gear(g);
                     v.fx.ring(c.x, c.y - S * 0.2, col, S);
                     v.fx.stars(c.x, c.y - S * 0.4, S, 4);
                     v.fx.text(c.x, c.y - S * 1.0, txt, col, S, true);
@@ -1337,14 +1583,16 @@ export class Game {
                 break;
             case 'form': {
                 const f = e.form;
-                this.sfx.form(f);
                 if (!f) {
+                    this.sfx.form(f);
                     at(TIMING.form * 0.3, () => v.fx.puffRing(c.x, c.y - S * 0.1, '#d9d2e0', S, 5));
                     at(TIMING.form * 0.45, () => v.fx.text(c.x, c.y - S * 0.75, 'pick a spell?', '#8a7aa8', S));
                     break;
                 }
                 const col = f === 'robot' ? '#6fd8ff' : f === 'vampire' ? '#e8455f' : f === 'ghost' ? '#cfc4ff' : '#fff6e6';
+                this.sfx.machine();
                 at(TIMING.form * 0.5, () => {
+                    this.sfx.form(f);
                     v.fx.puffRing(c.x, c.y - S * 0.1, col, S, 8);
                     v.fx.ring(c.x, c.y - S * 0.2, col, S);
                     v.fx.text(c.x, c.y - S * 1.05, f === 'robot' ? 'BOOT UP!' : f === 'vampire' ? 'BLEH!' : f === 'ghost' ? 'boo!' : 'rattle!', f === 'skeleton' ? '#6a5a72' : col, S, true);
@@ -1364,7 +1612,7 @@ export class Game {
             case 'hop':
                 break;
             case 'deliver': {
-                this.sfx.boxLand();
+                this.sfx.home(this.world.dest);
                 this.buzz(12);
                 v.fx.hearts(c.x, c.y - S * 0.6, S, 3);
                 const cheer: Record<string, string> = { box: '✓', bed: 'zzz', ufo: 'beep!', coffin: 'bleh!', charger: '100%', cushion: 'huzzah!' };
@@ -1375,7 +1623,7 @@ export class Game {
                 break;
             }
             case 'wrong':
-                this.sfx.boxLand();
+                this.sfx.home(this.world.dest, false);
                 v.fx.text(c.x, c.y - S * 0.9, '✗', '#e04050', S, true);
                 setTimeout(() => this.sfx.meow(sizeIdx, 'sad'), 120);
                 break;
@@ -1395,6 +1643,7 @@ export class Game {
                 v.fx.text(Math.max(S, Math.min(this.canvas.clientWidth - S, c.x)), Math.max(S, Math.min(this.canvas.clientHeight - S, c.y)) - S * 0.4, 'bye!', '#a0623a', S);
                 break;
             case 'loop':
+                this.sfx.dizzy();
                 v.fx.text(c.x, c.y - S * 0.8, 'dizzy...', '#8f6bff', S);
                 break;
         }
@@ -1402,92 +1651,137 @@ export class Game {
 
     // ------------------------------------------------------------------ modals
 
-    /** Slide the board up (only as far as needed) so the win sheet never covers a delivery. */
-    private liftBoard(): void {
-        const top = this.canvas.getBoundingClientRect().top;
-        const ys = this.board.boxes.map((b) => top + this.view.cellCenter(b.x, b.y).y);
-        const half = this.view.S * 0.75;
-        const sheet = window.innerHeight - ($('win').firstElementChild as HTMLElement).offsetHeight - 14 - 34;
-        const need = Math.max(0, Math.max(...ys) + half - sheet);
-        const room = Math.max(0, Math.min(...ys) - half - $('hint').getBoundingClientRect().top);
-        // more than the top box has room for: share the difference
-        const lift = need <= room ? need : (need + room) / 2;
-        document.documentElement.style.setProperty('--lift', `${-Math.round(lift)}px`);
+    private worldJustDone = false;
+
+    /** The win: the fullest delivery spot grows out of the board, its cats looking very pleased. */
+    private showWin(): void {
+        const win = $('win');
+        win.classList.remove('hidden');
+        document.body.classList.add('won');
+        const count = (b: Board['boxes'][number]) => b.wants.reduce((s, w) => s + w.count, 0);
+        const best = [...this.board.boxes].sort((a, b) => count(b) - count(a))[0];
+        const cats: CatAttrs[] = best.wants.flatMap((w) => Array.from({ length: w.count }, () => ({ color: w.color, size: w.size, fluffy: w.fluffy, form: w.form, gear: w.gear })));
+        const room = $('winCats');
+        room.innerHTML = '';
+        if (this.view.three) {
+            const c = this.view.cellCenter(best.x, best.y);
+            const r = this.canvas.getBoundingClientRect();
+            this.view.three.showCloseUp({
+                world: this.world,
+                cats,
+                tag: BOX_TAG_COLORS[best.index % BOX_TAG_COLORS.length],
+                from: { x: r.left + c.x, y: r.top + c.y, px: this.view.Sx },
+                to: this.winSpot(),
+            });
+        } else for (const c of cats.slice(0, 4)) room.appendChild(this.catFigure(c, 110, 'happy'));
+        // a few bits floating round the cats: z's over sleepers, confetti for everyone else
+        const asleep = this.world.dest === 'bed';
+        const bits = this.prog.settings.effects === 'reduced' ? 4 : 11;
+        for (let i = 0; i < bits; i++) {
+            const e = document.createElement('i');
+            const z = asleep && i < 3;
+            e.className = z ? 'zz' : i % 3 === 0 ? 'bit star' : 'bit';
+            if (z) e.textContent = 'z';
+            e.style.left = z ? `${34 + i * 15}%` : `${i % 2 ? 80 + ((i * 7) % 17) : 2 + ((i * 11) % 17)}%`;
+            e.style.top = z ? `${24 - i * 8}%` : `${(i * 37) % 92}%`;
+            e.style.setProperty('--c', ['#ff8fae', '#ffd23f', '#b9a8ff', '#7fe0c8'][i % 4]);
+            e.style.animationDelay = `${-i * 0.37}s`;
+            room.appendChild(e);
+        }
+    }
+
+    /** The space between the words and the paw, for the close-up. */
+    private winSpot(): { x: number; y: number; px: number } {
+        const r = $('winCats').getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height * 0.54, px: Math.min(r.width * 0.8, r.height * 0.86) };
     }
 
     private hideModals(): void {
-        document.documentElement.style.removeProperty('--lift');
         $('win').classList.add('hidden');
+        document.body.classList.remove('won');
+        this.view.three?.showCloseUp(null);
     }
 
 
     // ------------------------------------------------------------------ hints
 
-    /** Is this reference piece already where (and how) the reference has it? */
-    private matches(ref: Placement, p: Placement): boolean {
-        if (p.type !== ref.type || p.x !== ref.x || p.y !== ref.y) return false;
-        const def = COMPONENTS[ref.type];
-        if (def.rotations === 4 && p.dir !== ref.dir) return false;
-        if (def.rotations === 2 && p.dir % 2 !== ref.dir % 2) return false;
-        if (def.colorable && p.color !== ref.color) return false;
-        if (def.formable && p.form !== ref.form) return false;
-        if (ref.type === 'teleporter' && (p.pair ?? 0) !== (ref.pair ?? 0)) return false;
-        return true;
+    private hintsLeft(): number {
+        return Math.max(0, hintCount(this.level) - this.prog.hintsOf(this.level.id).used);
+    }
+
+    /** The next line of a list, so the cat never says the same joke twice in a row. */
+    private chat(list: string[]): string {
+        return list[this.chatAt++ % list.length];
     }
 
     /**
-     * Optional hints from the hidden reference solution, one step at a time:
-     * 1) which machine helps, 2) where and which way it goes, 3) offer the full solution
-     * (only placed if the player taps "Show me"). Accounts for what the player already built.
+     * The bulb. A new hint (see hints.ts) costs one of the level's hints and needs a new failed
+     * try; without one, the cat only jokes or repeats its last hint.
      */
     private giveHint(): void {
         if (this.mode !== 'edit') return;
         this.sfx.tap();
-        const mine = this.placements.filter((p) => !p.fixed);
-        const todo = this.level.solution.filter((ref) => !mine.some((p) => this.matches(ref, p)));
-        if (!todo.length) {
-            this.showTip('Looks right to me! Press the paw.');
-            return;
-        }
-        const ref = todo[0];
-        const key = `${ref.type}@${ref.x},${ref.y}`;
-        if (this.hint?.key !== key) this.hint = { key, step: 0 };
-        this.hint.step++;
-        const name = COMPONENTS[ref.type].name;
-        const slot = this.level.tray.findIndex((t) => t.type === ref.type && (ref.type !== 'teleporter' || (t.pair ?? 0) === (ref.pair ?? 0)));
-        const card = document.querySelector<HTMLElement>(`.trayCard[data-item="${slot}"]`);
-        if (this.hint.step === 1) {
-            card?.classList.remove('hinted');
-            void card?.offsetWidth;
-            card?.classList.add('hinted');
-            const left = slot >= 0 ? this.remaining(this.level.tray[slot]) : 0;
-            this.showTip(left > 0 ? `Try the ${name}.` : `Your ${name} might be happier somewhere else.`);
-            return;
-        }
-        if (this.hint.step === 2) {
-            const blocker = this.placements.find((p) => p.x === ref.x && p.y === ref.y);
-            this.hintGhost = { ...ref };
-            if (blocker && !blocker.fixed) {
-                this.selected = blocker;
-                this.showTip(`The ${name} goes where your ${COMPONENTS[blocker.type].name} is. Move it first!`);
-            } else {
-                const how = COMPONENTS[ref.type].rotations ? ', facing the glowing way' : ref.color ? `, set to ${COLOR_LABEL[ref.color].toLowerCase()}` : '';
-                this.showTip(`Put a ${name} here${how}.`);
+        const rec = this.prog.hintsOf(this.level.id);
+        const now = this.lastTry?.level === this.level.id ? this.lastTry : null;
+        if (now && !rec.spent.includes(now.run)) {
+            const scene: HintScene = { level: this.level, board: this.board, world: this.world, placements: this.placements, sim: now.sim };
+            if (this.hintsLeft() > 0) {
+                const h = nextHint(scene, rec.used, rec.last);
+                if (!h) return this.say(this.chat(HINT_CHAT.works));
+                // the same hint as last time is not worth paying for
+                const old = rec.last;
+                const news = h.text !== old?.text || h.cell?.x !== old.cell?.x || h.cell?.y !== old.cell?.y;
+                this.prog.setHints(this.level.id, { used: rec.used + (news ? 1 : 0), spent: [...rec.spent, now.run], last: { ...h, board: boardKey(this.placements) } });
+                this.hintSaid = true;
+                this.showHint(h);
+                this.refreshUi();
+                return;
             }
-            this.refreshUi();
-            return;
+            if (this.outSaid !== now.run) {
+                this.outSaid = now.run;
+                this.hintSaid = true;
+                const why = diagnose(scene);
+                return this.say(HINT_LINES.outBut(why.text), { cell: why.cell });
+            }
         }
-        this.showTip('Still stuck? I can build my solution for you.', 'Show me');
+        if (now?.same) {
+            now.same = false;
+            return this.say(this.chat(HINT_CHAT.sameAgain));
+        }
+        if (rec.last && !this.hintSaid) {
+            this.hintSaid = true;
+            const { spot, board } = rec.last;
+            if (spot && this.placements.some((p) => matches(spot, p))) return this.say(this.chat(HINT_CHAT.didIt));
+            const stale = board !== boardKey(this.placements);
+            return this.showHint(stale && !spot ? { ...rec.last, text: HINT_LINES.again(rec.last.text) } : rec.last);
+        }
+        this.hintSaid = false;
+        this.say(this.chat(this.hintsLeft() === 0 ? HINT_CHAT.none : rec.last ? HINT_CHAT.tryAgain : HINT_CHAT.tryFirst));
     }
 
-    /** Explicitly requested: place the whole reference solution (undoable). */
+    private calmTray(): void {
+        document.querySelectorAll('.trayCard.hinted').forEach((c) => c.classList.remove('hinted'));
+    }
+
+    private showHint(h: Hint): void {
+        if (h.spot) this.hintGhost = { ...h.spot };
+        this.say(h.text, { cell: h.cell });
+        this.fadeWishes();
+        // the machine it names wiggles in the tray
+        const slot = this.level.tray.findIndex((t) => t.type === h.machine && this.remaining(t) > 0);
+        const card = document.querySelector<HTMLElement>(`.trayCard[data-item="${slot}"]`);
+        this.calmTray();
+        void card?.offsetWidth;
+        card?.classList.add('hinted');
+    }
+
+    /** Developer panel only: place the whole reference solution (undoable). */
     private showSolution(): void {
         if (this.mode !== 'edit') return;
         this.snapshot();
         this.placements = [...this.placements.filter((p) => p.fixed), ...this.level.solution.map((p) => ({ ...p }))];
         this.selected = null;
         this.hintGhost = null;
-        this.hint = null;
         this.hideTip();
         this.sfx.place();
         this.view.fx.puff(this.view.ox + (this.board.w * this.view.Sx) / 2, this.view.oy + (this.board.h * this.view.Sy) / 2, '#fff3a0', this.view.S, 14);
@@ -1496,18 +1790,94 @@ export class Game {
 
     private tipTimer = 0;
 
-    private showTip(text: string, action?: string): void {
-        $('tipText').textContent = text;
-        const btn = $('btnTipAction');
-        btn.textContent = action ?? '';
-        btn.classList.toggle('hidden', !action);
-        $('tip').classList.remove('hidden');
+    /**
+     * The helper cat leans in from the edge of the board and says something; with a `cell` it
+     * points at that tile. An opening line stays until the first machine is picked up; anything
+     * else goes after a few seconds (a bit longer for longer lines).
+     */
+    private say(text: string, o: { cell?: { x: number; y: number }; opening?: boolean } = {}): void {
+        const el = $('peek');
+        $('peekText').textContent = text;
+        this.peek = { cell: o.cell ? { x: o.cell.x, y: o.cell.y } : null, opening: !!o.opening };
+        this.paintPeek();
+        el.classList.remove('hidden');
+        this.placePeek();
+        el.style.animation = 'none';
+        void el.offsetWidth; // lean in again
+        el.style.animation = '';
         clearTimeout(this.tipTimer);
-        if (!action) this.tipTimer = window.setTimeout(() => this.hideTip(), 4200);
+        if (!o.opening) this.tipTimer = window.setTimeout(() => this.hideTip(), Math.max(5200, 2400 + text.length * 75));
+    }
+
+    /** The helper cat's pictures (again when the 3D cat arrives after it started talking). */
+    private paintPeek(): void {
+        const cat = this.catIcon({ color: 'white', size: 'medium' } as CatAttrs, 66);
+        const shot = this.thumbs?.cat({ color: 'white', size: 'medium' } as CatAttrs, null, -0.55);
+        if (shot) blit(cat, shot, 66);
+        $('peekCat').replaceChildren(cat);
+        const paw = $<HTMLCanvasElement>('peekPaw');
+        paw.classList.toggle('hidden', !this.peek?.cell || !this.thumbs || !paintPaw(paw, this.thumbs, this.world));
+    }
+
+    /** Beside the tile it points at; otherwise wherever it covers the least. */
+    private placePeek(): void {
+        const el = $('peek');
+        if (!this.peek || el.classList.contains('hidden')) return;
+        const W = this.wrap.clientWidth;
+        const H = this.wrap.clientHeight;
+        const text = $('peekText');
+        const tw = text.offsetWidth;
+        const th = text.offsetHeight;
+        const cat = 66;
+        const cell = this.peek.cell;
+        const avoid = [...this.boardAvoid(), ...this.placements.map((p) => ({ ...this.tileRect(p.x, p.y), cost: 4 })), ...this.wishes.filter((w) => w.at).map((w) => ({ ...w.at!, cost: 14 }))];
+        const tile = this.view.Sx * this.view.Sy;
+        const rects = (cy: number, left: boolean, above: boolean): Rect[] => [
+            { x: left ? -10 : W - cat + 10, y: cy - cat / 2, w: cat, h: cat },
+            { x: left ? 4 : W - tw - 4, y: above ? cy - cat / 2 - th - 4 : cy + cat / 2 + 4, w: tw, h: th },
+        ];
+        let best = { cost: Infinity, cy: H / 2, left: false, above: true };
+        const rows = cell ? [this.tileRect(cell.x, cell.y).y + this.view.Sy / 2] : Array.from({ length: 16 }, (_, i) => cat / 2 + ((H - cat) * i) / 15);
+        for (const cy of rows) {
+            for (const left of [false, true]) {
+                // it never stands on the tile it is pointing at
+                if (cell && this.board.w > 3 && (left ? cell.x < 1 : cell.x > this.board.w - 2)) continue;
+                for (const above of [true, false]) {
+                    const r = rects(cy, left, above);
+                    if (r[1].y < -20 || r[1].y + th > H + 8) continue;
+                    const cost = r.reduce((n, q) => n + coverCost(q, avoid, tile), 0) + (left ? 0.3 : 0) + (above ? 0 : 0.1);
+                    if (cost < best.cost) best = { cost, cy, left, above };
+                }
+            }
+        }
+        el.classList.toggle('left', best.left);
+        el.classList.toggle('under', !best.above);
+        el.style.top = `${best.cy - cat / 2}px`;
+        this.peekRects = [];
+        if (cell) {
+            this.peekRects = rects(best.cy, best.left, best.above);
+            this.fadeWishes();
+        }
     }
 
     private hideTip(): void {
-        $('tip')?.classList.add('hidden');
+        this.peek = null;
+        this.peekRects = [];
+        this.fadeWishes();
+        $('peek')?.classList.add('hidden');
+    }
+
+    /** The fail line sits on the board's bottom rail (on the top one when a door is in the way). */
+    private placeRailMsg(): void {
+        const top = this.railMsgOnTop();
+        const v = this.view;
+        const y = top ? v.oy - v.S * 0.17 : v.oy + this.board.h * v.Sy + v.S * 0.16;
+        $('railMsg').style.top = `${y - this.canvasOff.y}px`;
+    }
+
+    private railMsgOnTop(): boolean {
+        const at = (dir: Dir) => this.board.doors.some((d) => !d.isPad && d.dir === dir);
+        return at(3) && !at(1);
     }
 
     // ------------------------------------------------------------------ dev tools (?dev only)
@@ -1573,7 +1943,7 @@ const SPELL_HEX: Record<CatForm, string> = { vampire: '#c8324a', ghost: '#b9a8f0
 const SPELL_FACE: Record<CatForm, string> = { vampire: '🦇', ghost: '👻', skeleton: '💀', robot: '🤖' };
 
 /** Win card lines in each world's voice (the Workshop uses the classic parcel lines). */
-const WIN_LINES: Partial<Record<string, [string[], string[]]>> = {
+export const WIN_LINES: Partial<Record<string, [string[], string[]]>> = {
     bed: [
         ['Sweet dreams!', 'Tucked in!', 'Nap delivered!', 'Lights out!'],
         ['Purring at a very low volume.', 'Do not disturb. Seriously.', 'Zero cats are awake. Success.'],

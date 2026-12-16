@@ -6,3 +6,8 @@ dist/
 art/
 explore/
 .astra/
+
+# Sonniss sounds: their licence allows them inside the built game, not as files in a public repo.
+# tools/sounds/README.md says how to get them back.
+tools/sounds/src/
+public/sounds/effects.aac

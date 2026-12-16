@@ -90,6 +90,14 @@ export interface GenOptions {
     featured?: ComponentType[];
     /** ...and at least this many of them in total (default 1). */
     featuredMin?: number;
+    /** A lesson: exactly these machines, no more, no fewer (a teleporter counts as its pair). */
+    exact?: ComponentType[];
+    /** Lessons: how many start spots (always doors, never cushions). */
+    starts?: 1 | 2;
+    /** Lessons: the form the starting cats come in (Magnetic Launchers need robot cats). */
+    startForm?: CatForm;
+    /** Lessons: how many crates / puddles to scatter. */
+    obstacles?: [number, number];
 }
 
 export interface GenStats {
@@ -145,7 +153,7 @@ export function generateLevel(seed: number, opts: GenOptions): GenOutput {
     // 'combo' is only picked when asked for (the world plan), so other seeds keep
     // their templates.
     const options = templatesFor(allowed).filter((t) => t !== 'combo');
-    const template: TemplateId = opts.template && templatesFor(allowed).includes(opts.template) ? opts.template : pick<TemplateId>(rng, options.length ? options : ['directional']);
+    const template: TemplateId = opts.exact ? 'directional' : opts.template && templatesFor(allowed).includes(opts.template) ? opts.template : pick<TemplateId>(rng, options.length ? options : ['directional']);
     const noShortcut = opts.noShortcut ?? opts.tier !== 'easy';
     const stats: GenStats = { attempts: 0, rejects: {}, ms: 0 };
     const reject = (why: string) => (stats.rejects[why] = (stats.rejects[why] ?? 0) + 1);
@@ -308,6 +316,13 @@ function recipe(r: Rng, tpl: TemplateId, tier: Tier, allowed: ComponentType[], w
     return base;
 }
 
+/** A lesson uses exactly the machines it is told to, in a random order along the route. */
+function lessonRecipe(r: Rng, exact: ComponentType[], obstacles: [number, number]): Recipe {
+    const op = (t: ComponentType): Op =>
+        t === 'redirector' ? { kind: 'turn' } : t === 'launcher' || t === 'magnet' ? { kind: 'launch' } : t === 'fan' ? { kind: 'fan' } : t === 'teleporter' ? { kind: 'teleport' } : t === 'copycat' ? { kind: 'copy' } : { kind: 'transform', force: t };
+    return { ops: shuffle(r, exact.map(op)), doorCats: 1, shareBox: false, obstacles: ri(r, ...obstacles), airGaps: true, wall: exact.includes('teleporter'), specialize: exact.includes('copycat') };
+}
+
 interface Path {
     /** Cats that share this exact path (same door queue). */
     cats: number[];
@@ -343,7 +358,7 @@ function attempt(r: Rng, r2: Rng, tpl: TemplateId, tier: Tier, allowed: Componen
     const sz = TIER_SIZE[tier];
     const w = ri(r, ...(opts.w ?? sz.w));
     const h = ri(r, ...(opts.h ?? sz.h));
-    const rec = recipe(r, tpl, tier, allowed, opts.pieces);
+    const rec = opts.exact ? lessonRecipe(r, opts.exact, opts.obstacles ?? [1, 3]) : recipe(r, tpl, tier, allowed, opts.pieces);
     if (!rec.ops.length) return 'empty recipe';
 
     // ---- door + cats ----
@@ -351,7 +366,7 @@ function attempt(r: Rng, r2: Rng, tpl: TemplateId, tier: Tier, allowed: Componen
     const along = side === 'left' || side === 'right' ? h : w;
     const at = ri(r, 1, along - 2);
     const PAL = opts.palette ?? CLASSIC_COLORS;
-    const start: CatAttrs = { color: pick(r, PAL), size: pick(r, ['small', 'medium', 'medium', 'large'] as CatSize[]) };
+    const start: CatAttrs = { color: pick(r, PAL), size: pick(r, ['small', 'medium', 'medium', 'large'] as CatSize[]), ...(opts.startForm ? { form: opts.startForm } : {}) };
     const doorCats: CatAttrs[] = [];
     for (let i = 0; i < rec.doorCats; i++) {
         doorCats.push(tpl === 'chaos' && r() < 0.6 ? { color: pick(r, PAL), size: pick(r, SIZES) } : { ...start });
@@ -360,8 +375,8 @@ function attempt(r: Rng, r2: Rng, tpl: TemplateId, tier: Tier, allowed: Componen
     // Start-spot variety (its own random stream): sometimes the cats start on a pad inside the
     // board instead of a door, sometimes a second spot sends in another cat.
     const variety = START_VARIETY[tier];
-    const wantPad = r2() < variety.pad;
-    const wantSecond = rec.ops.length >= 2 && tpl !== 'teleport' && r2() < (opts.second ?? (tpl === 'chaos' && tier === 'easy' ? 0.2 : variety.second));
+    const wantPad = r2() < variety.pad && !opts.exact;
+    const wantSecond = opts.exact ? opts.starts === 2 : rec.ops.length >= 2 && tpl !== 'teleport' && r2() < (opts.second ?? (tpl === 'chaos' && tier === 'easy' ? 0.2 : variety.second));
     if (wantPad) {
         const p = pickPad(r2, w, h, new Set());
         if (p) doors[0] = { ...p, cats: doorCats };
@@ -375,9 +390,9 @@ function attempt(r: Rng, r2: Rng, tpl: TemplateId, tier: Tier, allowed: Componen
             // keep the new spot off the first cat's opening run
             for (let k = 1; k <= 2; k++) taken.add(`${d.x + DX[d.dir] * k},${d.y + DY[d.dir] * k}`);
         }
-        const cat2: CatAttrs = tpl === 'chaos' || r2() < 0.6 ? { color: pick(r2, PAL), size: pick(r2, SIZES) } : { ...start };
+        const cat2: CatAttrs = tpl === 'chaos' || r2() < 0.6 ? { color: pick(r2, PAL), size: pick(r2, SIZES), ...(opts.startForm ? { form: opts.startForm } : {}) } : { ...start };
         let second: DoorDef | null = null;
-        if (r2() < 0.5) second = pickPad(r2, w, h, taken);
+        if (r2() < 0.5 && !opts.exact) second = pickPad(r2, w, h, taken);
         if (!second) {
             const s2 = pick(r2, (['left', 'top', 'right', 'bottom'] as Side[]).filter((s) => s !== side));
             const along2 = s2 === 'left' || s2 === 'right' ? h : w;
@@ -488,7 +503,7 @@ function attempt(r: Rng, r2: Rng, tpl: TemplateId, tier: Tier, allowed: Componen
             const added: Placement[] = [];
             switch (op.kind) {
                 case 'transform': {
-                    const t = op.force === 'robot' ? (attrs.form === 'robot' ? null : { type: 'robot' as ComponentType }) : pickTransform(r, attrs, allowed, transformsDone, PAL);
+                    const t = op.force === 'robot' ? (attrs.form === 'robot' ? null : { type: 'robot' as ComponentType }) : pickTransform(r, attrs, op.force ? [op.force] : allowed, transformsDone, PAL);
                     if (!t) break;
                     added.push({ ...t, x: spot.x, y: spot.y, dir: 0 });
                     break;

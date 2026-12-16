@@ -118,8 +118,8 @@ export interface CatPalette {
 
 export const CAT_PALETTES: Record<CatColor, CatPalette> = {
     white: {
-        fur: '#fffaf2',
-        furShade: '#eee0d0',
+        fur: '#ffffff',
+        furShade: '#e6e6ee',
         muzzle: '#ffffff',
         stripe: null,
         outline: '#5b4639',
@@ -153,7 +153,8 @@ export const CAT_PALETTES: Record<CatColor, CatPalette> = {
         nose: '#e28aa0',
         blush: 'rgba(255,120,160,0.28)',
     },
-    grey: pal('#b9b2b0', '#9a9290', '#e9e3df', '#8b8280', '#4b4342', '#ffc0c4'),
+    // a clear, cool mid grey: well below white, well above black
+    grey: pal('#8b8f9d', '#6f7382', '#c9ccd6', '#565a69', '#363945', '#f3b3bd'),
     green: pal('#9fdc8a', '#7fc06c', '#e2f7d6', '#6aad5a', '#2f5a2a', '#ffc0b0'),
     purple: pal('#b892f2', '#9b75dc', '#eadcff', '#8a63cc', '#40295f', '#ffc0e0'),
     pink: pal('#ffaccb', '#f08db0', '#ffe4ee', '#e57aa2', '#6a2c45', '#ffd0dc'),

@@ -16,6 +16,9 @@ import { cpus } from 'node:os';
 import { ComponentType } from '../scripts/DATA_Components';
 import { LevelDef } from '../scripts/DATA_Levels';
 import { analyzeDifficulty } from '../scripts/GEN_Difficulty';
+import { Lesson, LESSON_BY_ID, LESSONS } from '../scripts/DATA_Lessons';
+import { searchSolutions } from '../scripts/GEN_Search';
+import { Board } from '../scripts/SIM_Board';
 import { generateLevel, TemplateId, templatesFor, Tier } from '../scripts/GEN_Generator';
 import { TEMPLATE_HINTS } from '../scripts/GEN_Names';
 import { validateLevel } from '../scripts/GEN_Validate';
@@ -31,17 +34,25 @@ interface Slot {
     min: number;
     crowd: number;
     tag?: 'finale' | 'boss';
+    /** Lessons: exactly the machines to teach with. */
+    lesson?: Lesson;
 }
 
-/** Difficulty score (GEN_Difficulty) at the start and the end of each world. */
-const CURVE: Record<WorldId, [number, number]> = { workshop: [1, 9], bedtime: [4, 9.5], space: [4.5, 11.5], gothic: [5.5, 13], robots: [6, 14], medieval: [6.5, 15.5] };
+/** Difficulty score (GEN_Difficulty) right after each world's lessons, and at its end. */
+const CURVE: Record<WorldId, [number, number]> = { workshop: [1, 9], bedtime: [6, 9.5], space: [6, 11.5], gothic: [6.5, 13], robots: [7, 14], medieval: [7, 15.5] };
+/**
+ * Seeds count from here, not from the level number, so giving a world more levels does not change
+ * the puzzles of the worlds after it. (Never change these numbers; a new world gets a free range.)
+ */
+const SEED_BASE: Record<WorldId, number> = { workshop: 0, bedtime: 10, space: 25, gothic: 50, robots: 80, medieval: 120 };
+const seedId = (id: number) => SEED_BASE[worldOfLevel(id).id] + id - WORLD_START[worldOfLevel(id).id] + 1;
 /** Machines to show off, in rotation. */
 const FEATURE: Record<WorldId, ComponentType[][]> = {
     workshop: [],
-    bedtime: [['teleporter'], ['fluff'], ['teleporter', 'fluff']],
-    space: [['antenna'], ['fan'], ['antenna', 'fan'], ['teleporter']],
+    bedtime: [['fluff'], ['teleporter'], ['chonk']],
+    space: [['antenna'], ['fan'], ['copycat'], ['antenna', 'fan'], ['teleporter']],
     gothic: [['converter'], ['wings'], ['cloak'], ['converter', 'cloak', 'wings']],
-    robots: [['robot'], ['magnet'], ['robot', 'magnet']],
+    robots: [['robot'], ['magnet'], ['smol'], ['robot', 'magnet']],
     medieval: [['armour'], ['launcher'], ['crown'], ['armour', 'crown'], ['fan', 'teleporter']],
 };
 const GENTLE: TemplateId[] = ['transform', 'airborne', 'mixed', 'obstacle', 'teleport', 'duplicate', 'specialize', 'branching'];
@@ -57,10 +68,16 @@ function planWorld(w: WorldDef): Slot[] {
     let g = w.number;
     let f = 0;
     let last: TemplateId | null = null;
+    const first = Math.max(0, ...LESSONS.filter((l) => worldOfLevel(l.id) === w).map((l) => l.id - WORLD_START[w.id] + 1)) + 1;
     for (let i = 1; i <= size; i++) {
         const id = WORLD_START[w.id] + i - 1;
         if (WORLD_HAND.some((l) => l.id === id)) continue;
-        let target = lo + ((hi - lo) * (i - 1)) / (size - 1);
+        const lesson = LESSON_BY_ID.get(id);
+        if (lesson) {
+            out.push({ id, t: 'directional', target: lesson.target ?? 3, feat: [], min: 1, crowd: 0, lesson });
+            continue;
+        }
+        let target = lo + ((hi - lo) * (i - first)) / Math.max(1, size - first);
         let t: TemplateId;
         let crowd = 0;
         let min = 1;
@@ -94,7 +111,7 @@ function planWorld(w: WorldDef): Slot[] {
             // a flight level shows off something that flies; a crowd needs a makeover
             const fly = (['launcher', 'fan', 'magnet'] as ComponentType[]).filter((c) => w.pool.includes(c));
             if (t === 'airborne') feat = fly;
-            if (t === 'chaos') feat = w.introduces.filter((c) => !['launcher', 'fan', 'magnet', 'teleporter'].includes(c));
+            if (t === 'chaos') feat = w.introduces.filter((c) => !['launcher', 'fan', 'magnet', 'teleporter', 'copycat'].includes(c));
             if (tag) feat = w.introduces;
         }
         out.push({ id, t, target, feat, min, crowd, tag });
@@ -105,7 +122,44 @@ function planWorld(w: WorldDef): Slot[] {
 /** What makes two puzzles the same puzzle to a player. */
 const shape = (lv: LevelDef) => JSON.stringify([lv.layout, lv.doors.map((d) => [d.side, d.at])]);
 
+/**
+ * A lesson: exactly the machines it names. Every one of them must be needed, and nothing shorter
+ * may work (the whole search space is checked), so "two of these" really takes two.
+ */
+function buildLesson(s: Slot): LevelDef | null {
+    const w = worldOfLevel(s.id);
+    const { use, starts } = s.lesson!;
+    const big = use.length >= 4;
+    // Magnets only fling robot cats: without a Robot Converter the cats arrive as robots.
+    const startForm = use.includes('magnet') && !use.includes('robot') ? ('robot' as const) : undefined;
+    for (let k = 0; k < 400; k++) {
+        const slack = k < 120 ? 0.8 : k < 250 ? 1.5 : 3;
+        const { level: lv } = generateLevel(500_000 + seedId(s.id) * 1000 + k, {
+            tier: 'easy',
+            id: s.id,
+            allowed: [...new Set(use)],
+            exact: use,
+            starts,
+            startForm,
+            palette: w.palette,
+            band: [s.target - slack, s.target + slack],
+            noShortcut: false,
+            obstacles: big ? [2, 4] : [1, 3],
+            w: big ? [5, 6] : [5, 5],
+            h: big ? [6, 7] : [5, 6],
+            maxAttempts: 60,
+        });
+        if (!lv) continue;
+        if (validateLevel(lv, { strict: true }).length) continue;
+        const r = searchSolutions(lv, new Board(lv), { budget: 300_000, maxSteps: use.length - 1, firstOnly: true });
+        if (r.solutions.length || r.capped) continue;
+        return lv;
+    }
+    return null;
+}
+
 function build(s: Slot): LevelDef | null {
+    if (s.lesson) return buildLesson(s);
     const w = worldOfLevel(s.id);
     // First the planned template; if it cannot reach the target, all-rounders with a wider band.
     const tries: { t: TemplateId; slack: number; feat: ComponentType[]; n: number }[] = [
@@ -121,7 +175,7 @@ function build(s: Slot): LevelDef | null {
             const tier: Tier = s.target < 7.5 ? 'medium' : 'challenging';
             const pieces: [number, number] = [Math.max(2, Math.round(s.target * 0.45)), Math.max(3, Math.min(9, Math.round(s.target * 0.66)))];
             const big = s.target >= 9;
-            const res = generateLevel(700_000 + s.id * 1000 + k, {
+            const res = generateLevel(700_000 + seedId(s.id) * 1000 + k, {
                 tier,
                 template: a.t,
                 id: s.id,
@@ -148,7 +202,8 @@ function build(s: Slot): LevelDef | null {
 
 /** Hand out names: tagged ones to levels that fit, then the general ones. */
 function nameWorld(w: WorldDef, levels: LevelDef[], slots: Map<number, Slot>): void {
-    const pool = [...WORLD_NAMES[w.id]];
+    const taken = new Set(LESSONS.map((l) => l.name));
+    const pool = WORLD_NAMES[w.id].filter((e) => !taken.has(typeof e === 'string' ? e : e[0]));
     const fits = (lv: LevelDef, tag: Tag) => slots.get(lv.id)?.tag === tag || (!slots.get(lv.id)?.tag && (lv.template === tag || lv.solution.some((p) => p.type === tag)));
     const left = new Set(levels);
     // rare tags first, so a name with few possible homes is not left over
@@ -212,14 +267,18 @@ if (arg('--slot')) {
     let prevHint = '';
     for (const lv of out) {
         const list = [...(TEMPLATE_HINTS[lv.template as TemplateId] ?? []), ...(EXTRA_HINTS[lv.template as TemplateId] ?? [])];
-        let i = lv.id % list.length;
+        let i = seedId(lv.id) % list.length;
         if (list[i] === prevHint) i = (i + 1) % list.length;
         lv.hint = prevHint = list[i];
     }
     console.log(`${out.length}/${todo.length} levels in ${Math.round((Date.now() - t0) / 1000)} s`);
     if (only === null) {
         if (out.length !== todo.length) throw new Error('some slots have no level: nothing written');
-        for (const w of WORLDS) nameWorld(w, out.filter((l) => worldOfLevel(l.id).id === w.id), byId);
+        for (const lv of out) {
+            const l = LESSON_BY_ID.get(lv.id);
+            if (l) Object.assign(lv, { name: l.name, hint: l.hint, template: 'lesson' });
+        }
+        for (const w of WORLDS) nameWorld(w, out.filter((l) => worldOfLevel(l.id).id === w.id && !LESSON_BY_ID.has(l.id)), byId);
         writeFileSync('scripts/DATA_WorldGen.ts', `/**\n * Generated adventure levels. Written by tools/build-worlds.ts from fixed seeds.\n * Do not edit by hand: change the plan or the generator and run the tool again.\n */\nimport { LevelDef } from './DATA_Levels';\n\nexport const WORLD_GEN: LevelDef[] = ${JSON.stringify(out, null, 1)};\n`);
         console.log(`Wrote ${out.length} levels.`);
     }

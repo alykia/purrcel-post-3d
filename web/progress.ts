@@ -10,11 +10,32 @@
  */
 import { WorldDef, WorldId, WORLDS } from '../scripts/DATA_Worlds';
 import { CAMPAIGN_SIZE, WORLD_SIZE, WORLD_START } from '../scripts/DATA_WorldLevels';
+import type { HintRecord } from './hints';
 
 const KEY = 'purrcel-post-3d.v2';
 const OLD_KEY = 'purrcel-post.v2';
 /** Old 2D level -> adventure level, for levels that came over with the same puzzle. */
-const OLD_TO_NEW: Record<number, number> = { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 26: 9, 38: 10, 10: 11, 11: 13, 12: 15 };
+const OLD_TO_NEW: Record<number, number> = { 1: 1, 3: 3, 2: 7, 11: 16, 4: 18, 10: 22 };
+/**
+ * Save version. 3: the levels were re-ordered to teach one machine at a time. Players keep the
+ * level numbers they had finished (nobody loses a world they opened), but hints already used were
+ * about other puzzles, so those start over.
+ * 4: World 1 grew from 10 to 15 levels and World 2 from 15 to 20, so later levels got new numbers.
+ * Finished levels move with their world, and worlds that were open stay open even with the new
+ * levels still to play.
+ */
+const VERSION = 4;
+/** World sizes before version 4. */
+const OLD_SIZE: Record<WorldId, number> = { workshop: 10, bedtime: 15, space: 25, gothic: 30, robots: 40, medieval: 50 };
+/** The number a level from before version 4 has now. */
+function movedLevel(n: number): number {
+    let start = 1;
+    for (const w of WORLDS) {
+        if (n < start + OLD_SIZE[w.id]) return WORLD_START[w.id] + n - start;
+        start += OLD_SIZE[w.id];
+    }
+    return n;
+}
 
 export interface Settings {
     /** 0..1 */
@@ -29,8 +50,12 @@ export class Progress {
     settings: Settings = { music: 0.7, sfx: 0.9, effects: 'full' };
     /** Worlds whose unlock has been celebrated on the map. */
     revealed = new Set<WorldId>(['workshop']);
+    /** Worlds that stay open whatever is unfinished before them (earned before a world grew). */
+    private kept = new Set<WorldId>();
     /** Last level played (Continue goes to the next unfinished one in its world). */
     last = 1;
+    /** Hints used per level (by level id), kept until the level is solved, so leaving never refills them. */
+    private hints: Record<number, HintRecord> = {};
     unlockAll = new URLSearchParams(location.search).has('all');
 
     constructor() {
@@ -41,11 +66,16 @@ export class Progress {
         try {
             const raw = localStorage.getItem(KEY);
             if (raw) {
-                const d = JSON.parse(raw) as { done?: number[]; settings?: Partial<Settings>; revealed?: WorldId[]; last?: number };
-                for (const n of d.done ?? []) this.done.add(n);
+                const d = JSON.parse(raw) as { v?: number; done?: number[]; settings?: Partial<Settings>; revealed?: WorldId[]; last?: number; kept?: WorldId[]; hints?: Record<number, HintRecord> };
+                const old = (d.v ?? 0) < VERSION;
+                const moved = (n: number) => (old ? movedLevel(n) : n);
+                for (const n of d.done ?? []) this.done.add(moved(n));
+                for (const w of d.kept ?? []) this.kept.add(w);
+                if (old) this.keepWorlds(new Set(d.done ?? []));
                 Object.assign(this.settings, d.settings ?? {});
                 for (const w of d.revealed ?? []) this.revealed.add(w);
-                this.last = d.last ?? 1;
+                this.last = moved(d.last ?? 1);
+                this.hints = old ? {} : d.hints ?? {};
                 return;
             }
             // first run of the 3D version: bring over matching levels from the 2D prototype
@@ -61,9 +91,18 @@ export class Progress {
         }
     }
 
+    /** Worlds an older save had opened, judged by the world sizes of that time. */
+    private keepWorlds(done: Set<number>): void {
+        let n = 1;
+        for (let i = 0; i + 1 < WORLDS.length; i++) {
+            for (let k = 0; k < OLD_SIZE[WORLDS[i].id]; k++) if (!done.has(n++)) return;
+            this.kept.add(WORLDS[i + 1].id);
+        }
+    }
+
     save(): void {
         try {
-            localStorage.setItem(KEY, JSON.stringify({ v: 2, done: [...this.done], settings: this.settings, revealed: [...this.revealed], last: this.last }));
+            localStorage.setItem(KEY, JSON.stringify({ v: VERSION, done: [...this.done], settings: this.settings, revealed: [...this.revealed], last: this.last, kept: [...this.kept], hints: this.hints }));
         } catch {
             /* ignore */
         }
@@ -73,6 +112,20 @@ export class Progress {
         this.done.clear();
         this.revealed = new Set(['workshop']);
         this.last = 1;
+        this.kept.clear();
+        this.hints = {};
+        this.save();
+    }
+
+    /** The hints used on a level. After changing it, put it back with setHints. */
+    hintsOf(level: number): HintRecord {
+        return this.hints[level] ?? { used: 0, spent: [] };
+    }
+
+    /** Remember (or, with null, forget) the hints used on a level. */
+    setHints(level: number, r: HintRecord | null): void {
+        if (r) this.hints[level] = r;
+        else delete this.hints[level];
         this.save();
     }
 
@@ -90,7 +143,7 @@ export class Progress {
     }
 
     worldUnlocked(w: WorldDef): boolean {
-        if (this.unlockAll || w.number === 1) return true;
+        if (this.unlockAll || w.number === 1 || this.kept.has(w.id)) return true;
         return this.worldDone(WORLDS[w.number - 2]);
     }
 

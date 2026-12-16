@@ -1,0 +1,545 @@
+{
+ "license": "Sonniss #GameAudioGDC licence: royalty-free for games/media, no attribution needed, may be shared within your own team; do not redistribute as sound files or use for AI training. https://sonniss.com/gdc-bundle-license/",
+ "sounds": [
+  {
+   "file": "tap-1.wav",
+   "id": "2024-192a90",
+   "source": "Sonniss GDC 2024 bundle",
+   "supplier": "Rogue Waves",
+   "library": "Kawaii UI",
+   "original_path": "Rogue Waves - Kawaii UI/UIClick_Operating System UI Cursor_RogueWaves_KawaiiUI.wav",
+   "category": "ui",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "tap-2.wav",
+   "id": "2024-8ee26c",
+   "source": "Sonniss GDC 2024 bundle",
+   "supplier": "Rogue Waves",
+   "library": "Kawaii UI",
+   "original_path": "Rogue Waves - Kawaii UI/UIClick_Hand Pop UI Diminished 1_RogueWaves_KawaiiUI.wav",
+   "category": "ui",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "place-2.wav",
+   "id": "2024-cd7323",
+   "source": "Sonniss GDC 2024 bundle",
+   "supplier": "Rogue Waves",
+   "library": "Kawaii UI",
+   "original_path": "Rogue Waves - Kawaii UI/OBJCont_Coffee Tin Lid Open 3_RogueWaves_KawaiiUI.wav",
+   "category": "foley",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "copy-2.wav",
+   "id": "2024-b3f838",
+   "source": "Sonniss GDC 2024 bundle",
+   "supplier": "Rogue Waves",
+   "library": "Kawaii UI",
+   "original_path": "Rogue Waves - Kawaii UI/TOONPop_Syringe Pop 4_RogueWaves_KawaiiUI.wav",
+   "category": "cartoon",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "home-box.wav",
+   "id": "2024-733823",
+   "source": "Sonniss GDC 2024 bundle",
+   "supplier": "Mechanical Wave",
+   "library": "Cardboard and Paper",
+   "original_path": "Mechanical Wave - Cardboard and Paper/OBJPack_Big Cardboard Box Impact_ 02_MWSFX_CDAP.wav",
+   "category": "foley",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "confirm.wav",
+   "id": "2019-a0b49e",
+   "source": "Sonniss GDC 2019 bundle",
+   "supplier": "Chris Logsdon",
+   "library": "Ambient Puzzle",
+   "original_path": "Chris Logsdon - Ambient Puzzle SFX Pack/Menu Confirm.wav",
+   "category": "ui",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "slide-1.wav",
+   "id": "2019-851dbe",
+   "source": "Sonniss GDC 2019 bundle",
+   "supplier": "Airborne Sound",
+   "library": "Airy Whooshes",
+   "original_path": "Airborne Sound - Airy Whooshes/Whoosh,Sound Design,Airy,Full,Forceful,Soft.wav",
+   "category": "whooshes",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "bop-2.wav",
+   "id": "2019-208dbc",
+   "source": "Sonniss GDC 2019 bundle",
+   "supplier": "3maze",
+   "library": "FINAL IMPACT",
+   "original_path": "3maze - FINAL IMPACT/toon_hit_022.wav",
+   "category": "impacts",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "paint.wav",
+   "id": "2019-71f2b5",
+   "source": "Sonniss GDC 2019 bundle",
+   "supplier": "Gage Freeman",
+   "library": "Bathroom Sounds",
+   "original_path": "Gage Freeman - Bathroom Sounds/Aerosol Spray Short.wav",
+   "category": "water",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "smol-1.wav",
+   "id": "2019-1f2514",
+   "source": "Sonniss GDC 2019 bundle",
+   "supplier": "The Chris Alan",
+   "library": "Gliss Bliss",
+   "original_path": "The Chris Alan - Gliss Bliss/Marimba Gliss Down Fast 01.wav",
+   "category": "musical",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "fan.wav",
+   "id": "2019-67e9d2",
+   "source": "Sonniss GDC 2019 bundle",
+   "supplier": "Articulated Sounds",
+   "library": "Magic Elements vol.1",
+   "original_path": "Articulated Sounds - Magic Elements vol.1/MAGIC AIR Large Whoosh, Swirl, Wind Gust, Foliage 01.wav",
+   "category": "magic",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "warp-1.wav",
+   "id": "2019-eac272",
+   "source": "Sonniss GDC 2019 bundle",
+   "supplier": "PMSFX",
+   "library": "Forgotten Neons",
+   "original_path": "PMSFX - Forgotten Neons/PM_FN_Spawns_Portals_Teleports_1.wav",
+   "category": "magic",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "warp-2.wav",
+   "id": "2019-3aa5b2",
+   "source": "Sonniss GDC 2019 bundle",
+   "supplier": "Impact Soundworks",
+   "library": "Super FX 8 and 16-bit Video Game SFX",
+   "original_path": "Impact Soundworks - Super FX 8 and 16-bit Video Game SFX/Magic_Teleport.wav",
+   "category": "magic",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "cloak.wav",
+   "id": "2019-aee83a",
+   "source": "Sonniss GDC 2019 bundle",
+   "supplier": "Airborne Sound",
+   "library": "Organic Whooshes",
+   "original_path": "Airborne Sound - Organic Whooshes/Whoosh,Organic,Fabric,Glove,Airy,Breathy,Punchy.wav",
+   "category": "whooshes",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "win-2.wav",
+   "id": "2019-62af08",
+   "source": "Sonniss GDC 2019 bundle",
+   "supplier": "Chris Logsdon",
+   "library": "Ambient Puzzle",
+   "original_path": "Chris Logsdon - Ambient Puzzle SFX Pack/Success 2a.wav",
+   "category": "ui",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "fail.wav",
+   "id": "2019-8b7603",
+   "source": "Sonniss GDC 2019 bundle",
+   "supplier": "Chris Logsdon",
+   "library": "Ambient Puzzle",
+   "original_path": "Chris Logsdon - Ambient Puzzle SFX Pack/Fail 3a.wav",
+   "category": "ui",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "place-1.wav",
+   "id": "2023-7b1f19",
+   "source": "Sonniss GDC 2023 bundle",
+   "supplier": "SmartSoundFX",
+   "library": "Cartoon & Infotainment",
+   "original_path": "SmartSoundFX - Cartoon & Infotainment/PLOP Mouth Drip Dry.wav",
+   "category": "water",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "slide-2.wav",
+   "id": "2023-fbf506",
+   "source": "Sonniss GDC 2023 bundle",
+   "supplier": "Shapeforms Audio",
+   "library": "Future UI",
+   "original_path": "Shapeforms Audio - Future UI/Short Rising Flutter.wav",
+   "category": "ui",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "bop-1.wav",
+   "id": "2023-12831d",
+   "source": "Sonniss GDC 2023 bundle",
+   "supplier": "SmartSoundFX",
+   "library": "Cartoon & Infotainment",
+   "original_path": "SmartSoundFX - Cartoon & Infotainment/BOING Bowl.wav",
+   "category": "cartoon",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "antenna.wav",
+   "id": "2023-23633e",
+   "source": "Sonniss GDC 2023 bundle",
+   "supplier": "InspectorJ",
+   "library": "96 General Library",
+   "original_path": "InspectorJ - 96 General Library/TOONClang_InsJ_Flexatone_Boing-Light_02.wav",
+   "category": "cartoon",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "robot-2.wav",
+   "id": "2023-dc1e2c",
+   "source": "Sonniss GDC 2023 bundle",
+   "supplier": "RYK-Sounds",
+   "library": "Retro Game SFX",
+   "original_path": "RYK-Sounds - Retro Game SFX/power up_level up-sound 2.wav",
+   "category": "ui",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "home-ufo.wav",
+   "id": "2023-e83b8a",
+   "source": "Sonniss GDC 2023 bundle",
+   "supplier": "RYK-Sounds",
+   "library": "Retro Game SFX",
+   "original_path": "RYK-Sounds - Retro Game SFX/teleporting-sound 5.wav",
+   "category": "ui",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "lost.wav",
+   "id": "2023-821cbf",
+   "source": "Sonniss GDC 2023 bundle",
+   "supplier": "SmartSoundFX",
+   "library": "Cartoon & Infotainment",
+   "original_path": "SmartSoundFX - Cartoon & Infotainment/WHISTLE Down Long.wav",
+   "category": "cartoon",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "newworld.wav",
+   "id": "2023-ec10a7",
+   "source": "Sonniss GDC 2023 bundle",
+   "supplier": "CB Sound Design",
+   "library": "Dreamcatcher - The Sound of Dreams & Magic",
+   "original_path": "CB Sound Design - Dreamcatcher - The Sound of Dreams & Magic/Harp_Glissando_10b.wav",
+   "category": "musical",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "pick-1.wav",
+   "id": "2015-6fa103",
+   "source": "Sonniss GDC 2015 bundle",
+   "supplier": "Membrans",
+   "library": "Pops Sound Pack 01",
+   "original_path": "Membrans - Pops Sound Pack 01/Pop 31.wav",
+   "category": "cartoon",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "pick-2.wav",
+   "id": "2015-2c76e5",
+   "source": "Sonniss GDC 2015 bundle",
+   "supplier": "Membrans",
+   "library": "Pops Sound Pack 01",
+   "original_path": "Membrans - Pops Sound Pack 01/Pop 41.wav",
+   "category": "cartoon",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "windup.wav",
+   "id": "2015-d33a7e",
+   "source": "Sonniss GDC 2015 bundle",
+   "supplier": "Robert Cordova",
+   "library": "Base",
+   "original_path": "Robert Cordova - Base/Wind-up Toy 02.wav",
+   "category": "weather",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "flight.wav",
+   "id": "2015-921b85",
+   "source": "Sonniss GDC 2015 bundle",
+   "supplier": "Coll Anderson",
+   "library": "Slapstick Comedy",
+   "original_path": "Coll Anderson - Slapstick Comedy/EFX INT Airborne Rising and Falling 02.wav",
+   "category": "impacts",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "chonk-2.wav",
+   "id": "2015-669d23",
+   "source": "Sonniss GDC 2015 bundle",
+   "supplier": "RDGSFX005",
+   "library": "Squeaks and Creaks_v2",
+   "original_path": "RDGSFX005 - Squeaks and Creaks_v2/SQUEAKS AND CREAKS Balloon Squeaks Medium 05.M.wav",
+   "category": "doors",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "copy-1.wav",
+   "id": "2015-9e5981",
+   "source": "Sonniss GDC 2015 bundle",
+   "supplier": "Robert Cordova",
+   "library": "Base",
+   "original_path": "Robert Cordova - Base/Printer 02.wav",
+   "category": "machines-industrial",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "skeleton.wav",
+   "id": "2015-cb37ec",
+   "source": "Sonniss GDC 2015 bundle",
+   "supplier": "Robert Cordova",
+   "library": "Base",
+   "original_path": "Robert Cordova - Base/Wood Rattle 10.wav",
+   "category": "wood",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "bonk.wav",
+   "id": "2015-f74882",
+   "source": "Sonniss GDC 2015 bundle",
+   "supplier": "Coll Anderson",
+   "library": "Slapstick Comedy",
+   "original_path": "Coll Anderson - Slapstick Comedy/EFX SD Heads Hit Together 02.wav",
+   "category": "impacts",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "remove.wav",
+   "id": "2020-0a889f",
+   "source": "Sonniss GDC 2020 bundle",
+   "supplier": "CB Sounddesign",
+   "library": "Infographic SFX",
+   "original_path": "CB Sounddesign - Infographic SFX/Organic_Whoosh_14.wav",
+   "category": "whooshes",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "rotate.wav",
+   "id": "2020-3e982e",
+   "source": "Sonniss GDC 2020 bundle",
+   "supplier": "Bluezone",
+   "library": "Switch And Button Sound Effects",
+   "original_path": "Bluezone - Switch And Button Sound Effects/Bluezone_BC0268_switch_button_click_small_005.wav",
+   "category": "ui",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "screen-1.wav",
+   "id": "2020-75ad20",
+   "source": "Sonniss GDC 2020 bundle",
+   "supplier": "CB Sounddesign",
+   "library": "Infographic SFX",
+   "original_path": "CB Sounddesign - Infographic SFX/Page_Turn_14.wav",
+   "category": "foley",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "screen-2.wav",
+   "id": "2020-4e563d",
+   "source": "Sonniss GDC 2020 bundle",
+   "supplier": "SmartSoundFX",
+   "library": "User Interaction",
+   "original_path": "SmartSoundFX - User Interaction/ORGANIC Paper Book Page Turn Short 02.wav",
+   "category": "foley",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "chonk-1.wav",
+   "id": "2020-9cd239",
+   "source": "Sonniss GDC 2020 bundle",
+   "supplier": "InspectorJ",
+   "library": "Party Pack Party",
+   "original_path": "InspectorJ - Party Pack/Party-Pack_Balloons_Friction_Hand_Short_19.wav",
+   "category": "vehicles",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "fluff-1.wav",
+   "id": "2020-0b2d12",
+   "source": "Sonniss GDC 2020 bundle",
+   "supplier": "Glitchedtones",
+   "library": "Pub Foley",
+   "original_path": "Glitchedtones – Pub Foley/Bathroom Hand Dryer 02.wav",
+   "category": "machines-industrial",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "armour.wav",
+   "id": "2020-6df4c5",
+   "source": "Sonniss GDC 2020 bundle",
+   "supplier": "SmartSoundFX",
+   "library": "Medieval",
+   "original_path": "SmartSoundFX – Medieval/ARMOR Body Drop Chain Leather Short 02.wav",
+   "category": "weapons-melee",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "robot-1.wav",
+   "id": "2020-c39e2b",
+   "source": "Sonniss GDC 2020 bundle",
+   "supplier": "Effectsworks",
+   "library": "Tech Future",
+   "original_path": "Effectsworks - Tech Future/Computer Device Power Up Activation Conformation Lo-Fi 06.wav",
+   "category": "scifi",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "ghost.wav",
+   "id": "2020-bcb0a8",
+   "source": "Sonniss GDC 2020 bundle",
+   "supplier": "Fox Audio Post",
+   "library": "Ghost Whoosh",
+   "original_path": "Fox Audio Post-Production - Ghost Whoosh – Male&Female/SFX_Ghost_Whoosh_Female_13.wav",
+   "category": "creatures",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "magnet.wav",
+   "id": "2020-6bd951",
+   "source": "Sonniss GDC 2020 bundle",
+   "supplier": "Sound Sower",
+   "library": "Electric Field",
+   "original_path": "Sound Sower - Electric Field/Electric, Switch ON OFF, power, turn-on, medium frequency, motor, pulse, hum.wav",
+   "category": "electricity",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "splash.wav",
+   "id": "2020-1920df",
+   "source": "Sonniss GDC 2020 bundle",
+   "supplier": "Bluezone",
+   "library": "Splash",
+   "original_path": "Bluezone - Splash/Bluezone_BC0256_water_splash_small_008.wav",
+   "category": "water",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "party.wav",
+   "id": "2020-28f4e1",
+   "source": "Sonniss GDC 2020 bundle",
+   "supplier": "InspectorJ",
+   "library": "Party Pack Party",
+   "original_path": "InspectorJ - Party Pack/Party-Pack_Horn-Coil-01_Short_13.wav",
+   "category": "vehicles",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "deny.wav",
+   "id": "2018-71bb8d",
+   "source": "Sonniss GDC 2018 bundle",
+   "supplier": "CB_Sounddesign",
+   "library": "ACTIVATION UI & HUD",
+   "original_path": "CB_Sounddesign – ACTIVATION UI & HUD Sound Effects Library/Negative_Notification_25.wav",
+   "category": "ui",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "land.wav",
+   "id": "2018-2af04c",
+   "source": "Sonniss GDC 2018 bundle",
+   "supplier": "The Sound Pack Tree",
+   "library": "Dropping Things",
+   "original_path": "The Sound Pack Tree - Dropping Things/5970 - Drop Cardboard Box On Thick Carpet 01.wav",
+   "category": "impacts",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "chonk-3.wav",
+   "id": "2018-89c531",
+   "source": "Sonniss GDC 2018 bundle",
+   "supplier": "Airborne Sound",
+   "library": "Variety 2 Sound Effects",
+   "original_path": "Airborne Sound - Variety 2 Sound Effects/Cork,Pop,Strong,Classic.wav",
+   "category": "cartoon",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "fluff-2.wav",
+   "id": "2018-8eec79",
+   "source": "Sonniss GDC 2018 bundle",
+   "supplier": "SoundBits",
+   "library": "Open & Close 2",
+   "original_path": "SoundBits - Open & Close 2/Blanket-Lift_06.wav",
+   "category": "mechanisms",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "crown.wav",
+   "id": "2018-c41ec8",
+   "source": "Sonniss GDC 2018 bundle",
+   "supplier": "Sounds Visual",
+   "library": "50 Flat Design Sound Effects",
+   "original_path": "Sounds Visual - 50 Flat Design Sound Effects/33 FX3184 Ascending Harp Glissando.wav",
+   "category": "musical",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "home-coffin.wav",
+   "id": "2018-3e6680",
+   "source": "Sonniss GDC 2018 bundle",
+   "supplier": "RZ Post",
+   "library": "The Creepy Door",
+   "original_path": "RZ Post - The Creepy Door/Creepy Door, Fast Metal Creak_02.wav",
+   "category": "doors",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "home-charger.wav",
+   "id": "2018-ccc344",
+   "source": "Sonniss GDC 2018 bundle",
+   "supplier": "Gamemaster Audio",
+   "library": "SciFi Sounds and SciFi Weapons",
+   "original_path": "Gamemaster Audio - Sci-Fi Sounds and Sci-Fi Weapons/sci-fi_device_item_power_up_flash_01.wav",
+   "category": "scifi",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "smol-2.wav",
+   "id": "2016-fda2db",
+   "source": "Sonniss GDC 2016 bundle",
+   "supplier": "Mechanical Wave",
+   "library": "Toys",
+   "original_path": "Mechanical Wave - Toys/Rubber Toy Squeak_TS 13.wav",
+   "category": "foley",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "wings.wav",
+   "id": "2016-615270",
+   "source": "Sonniss GDC 2016 bundle",
+   "supplier": "3maze",
+   "library": "The Closet",
+   "original_path": "3maze -  The Closet/shake_clothing_001.wav",
+   "category": "foley",
+   "fetched": "2026-12-15"
+  },
+  {
+   "file": "win-1.wav",
+   "id": "2016-207245",
+   "source": "Sonniss GDC 2016 bundle",
+   "supplier": "Mechanical Wave",
+   "library": "Toys",
+   "original_path": "Mechanical Wave - Toys/Xylophone Toy Stick Gliss Up_TS 05.wav",
+   "category": "foley",
+   "fetched": "2026-12-15"
+  }
+ ]
+}

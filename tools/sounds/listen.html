@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Purrcel Post sounds</title>
+<style>
+body { margin: 0; padding: 20px; background: #fff1df; color: #3d2233; font: 600 16px "Trebuchet MS", sans-serif; }
+main { max-width: 620px; margin: auto; }
+h1 { font-size: 24px; margin: 0 0 4px; }
+#say { min-height: 22px; margin: 6px 0 0; color: #b3224f; }
+section { background: #fff; border-radius: 18px; padding: 12px 16px; margin: 14px 0; }
+h2 { margin: 0 0 4px; font-size: 19px; }
+.row { display: flex; align-items: center; gap: 8px; padding: 5px 0; }
+.row span { flex: 1; }
+button { min-width: 66px; height: 44px; border: 0; border-radius: 14px; background: #ff8fab; color: #3d2233; font: 800 15px "Trebuchet MS", sans-serif; cursor: pointer; }
+button.old { background: #eadfd6; }
+button:active { transform: scale(.94); }
+</style>
+<main>
+<h1>Old and new sounds</h1>
+Each button plays the moment as it happens in the game, with the same timing.
+<p id="say"></p>
+</main>
+<script type="module">
+// Open through the dev server (npm.cmd run dev): it plays the game's own Sfx class, so it is always up to date.
+import { Sfx } from '/web/audio.ts';
+import { TIMING as T } from '/scripts/DATA_Components.ts';
+const neu = new Sfx(), old = new Sfx();
+old.effectsFile = Promise.resolve(null); // synth only
+const TICK = 500, wait = (ticks, f) => setTimeout(f, ticks * TICK);
+const gear = (g) => (x, o) => { if (o) return x.gear(g); x.machine(); wait(T.gear * 0.5, () => x.gear(g)); };
+const form = (g) => (x, o) => { if (o) return x.form(g); x.machine(); wait(T.form * 0.5, () => x.form(g)); };
+const home = (d) => (x) => x.home(d);
+const G = {
+    'Buttons and building': { 'Small button': (x) => x.tap(), 'Big button': (x) => x.boop(), 'Pick up a machine': (x) => x.pick(), 'Place a machine': (x) => x.place(), 'Turn a machine': (x) => x.rotate(), 'Remove a machine': (x) => x.remove(), 'Not allowed': (x) => x.deny(), 'Into a world': (x) => x.swish() },
+    Machines: {
+        Slide: (x) => x.slide(), 'Paw Launcher': (x) => { x.windup(); wait(T.launchWindup, () => x.bop()); wait(T.launchWindup + T.flight, () => x.land()); },
+        'Paint Booth': (x) => x.paint(), 'Chonk Machine': (x) => { x.chonk(); wait(T.chonk * 0.8, () => x.pop(0, 'cork')); }, 'Already max chonk': (x) => x.chonk(true),
+        'Smol Machine': (x) => { x.smol(); wait(T.smol * 0.7, () => x.squeeze()); }, 'Already smol': (x) => x.smol(true), Fluffifier: (x) => { x.fluff(); wait(T.fluff * 0.55, () => x.floof()); },
+        Copycat: (x) => { x.copy(); wait(T.copy * 0.5, () => x.pop()); }, 'Copycat out of paper': (x, o) => o || x.jam(), Fan: (x) => x.fan(), 'Warp Pad': (x) => { x.warp(); wait(0.8, () => x.warp(true)); }, Magnet: (x) => x.magnet(),
+    },
+    Costumes: { Antennas: gear('antenna'), 'Bat wings': gear('wings'), Cloak: gear('cloak'), Armour: gear('armour'), Crown: gear('crown'), 'Wings over water': (x) => x.flutter(), Robot: form('robot'), Ghost: form('ghost'), Skeleton: form('skeleton'), Vampire: form('vampire') },
+    'Home at last': { 'World 1: box': home('box'), 'World 2: bed': home('bed'), 'World 3: UFO': home('ufo'), 'World 4: coffin': home('coffin'), 'World 5: charger': home('charger'), 'World 6: cushion': home('cushion'), 'Wrong bed': (x) => x.home('bed', false) },
+    'Oops and hooray': { 'Bonk into a crate': (x) => x.bonk(), Splash: (x) => x.splash(), 'Off the board': (x) => x.whoosh(), 'Round in circles': (x, o) => o || x.dizzy(), 'Level failed': (x) => x.fail(), 'Level complete': (x) => x.jingle(), 'New world opens': (x) => x.unlockFanfare() },
+};
+const main = document.querySelector('main'), say = document.getElementById('say');
+for (const [title, rows] of Object.entries(G)) {
+    const s = document.createElement('section');
+    s.innerHTML = `<h2>${title}</h2>`;
+    for (const [name, fn] of Object.entries(rows)) {
+        const r = document.createElement('div');
+        r.className = 'row';
+        r.innerHTML = `<span>${name}</span>`;
+        for (const [label, x] of [['Old', old], ['New', neu]]) {
+            const b = document.createElement('button');
+            b.textContent = label;
+            b.className = label.toLowerCase();
+            b.setAttribute('aria-label', `${name}, ${label.toLowerCase()}`);
+            b.addEventListener('click', async () => {
+                x.unlock();
+                await Promise.race([x.ctx.resume(), new Promise((k) => setTimeout(k, 800))]);
+                for (let i = 0; i < 40 && x === neu && !x.effects; i++) await new Promise((k) => setTimeout(k, 50));
+                if (x === neu && !x.effects) return (say.textContent = 'The new sounds are missing: see tools/sounds/README.md');
+                if (x.ctx.state !== 'running') say.textContent = 'Sound is blocked in this window. Open this page in your normal browser.';
+                else say.textContent = x === old && fn(x, true) === true ? `${name}: it used to be silent` : `Playing: ${name}, ${label.toLowerCase()}`;
+                if (x === neu) fn(x, false);
+            });
+            r.appendChild(b);
+        }
+        s.appendChild(r);
+    }
+    main.appendChild(s);
+}
+</script>
+</html>

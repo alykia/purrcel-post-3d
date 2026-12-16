@@ -17,6 +17,7 @@ import { CatTrack, Fail, Mood, Move, SimResult } from '../scripts/SIM_Run';
 import { Dir, DX, DY } from '../scripts/SIM_Types';
 import { drawCat } from './catArt';
 import { Fx } from './fx';
+import { floatAt, flyAt, RouteLeg, routeLegs } from './route';
 import { BoxLook, drawBoxBack, drawBoxFront, drawCrate, drawDoor, drawFloor, drawGrid, drawMachine, drawStartArrow, drawStartArrow3d, drawStartPad, PAD_COLORS, drawPuddle, MachineLook, rr } from './machineArt';
 import type { BusyKind } from './view3d/machines';
 import type { Cat3D, Machine3D, Marker3D, View3D } from './view3d/scene';
@@ -52,6 +53,10 @@ export interface ViewState {
     /** Probe runs from the selected / dragged directional machine (edit mode only). */
     trajectory: { x: number; y: number; sims: SimResult[] } | null;
     fails: Fail[] | null;
+    /** The run failed and its result is showing: red alert. */
+    alarm?: boolean;
+    /** Spots whose goal bubble hangs under them. */
+    bubbleBelow: ReadonlySet<string>;
     /** Seconds since the waiting cat at door i was tapped. */
     doorPoke: number[];
 }
@@ -82,8 +87,6 @@ interface Busy {
 }
 
 const TAU = Math.PI * 2;
-/** Tiles of path the trajectory preview shows past a machine (a hint, not the whole answer). */
-const TRAJ_TILES = 5;
 /** How far (in tiles) the two cats move apart on the Copycat before walking off. */
 const SPLIT = 0.28;
 /** How far back from the middle of its tile a cat waits at a door (tiles). */
@@ -143,20 +146,22 @@ export class BoardView {
     }
 
     /** Fit the board into the canvas' CSS size. */
-    layout(board: Board, cssW: number, cssH: number, bleed = 0, bleedTop = 0): void {
+    layout(board: Board, cssW: number, cssH: number, bleed = 0, bleedTop = 0, roomTop = 0): void {
         this.dpr = Math.min(3, window.devicePixelRatio || 1);
         this.cssW = cssW;
         this.cssH = cssH;
         this.canvas.width = Math.round(cssW * this.dpr);
         this.canvas.height = Math.round(cssH * this.dpr);
         // The frame is the same for every level on a given screen: the whole board area minus a
-        // fixed gutter. Only the number of tiles inside it changes from level to level.
+        // fixed gutter. Only the number of tiles inside it changes from level to level (and its top
+        // moves down a little when a goal in the top row needs room for its bubble).
         const gy = Math.round(Math.min(44, Math.max(24, (cssW - bleed * 2) * 0.075)));
         const g = gy + bleed;
         this.gutter = g;
-        this.gutterY = gy + bleedTop;
+        this.gutterY = gy + bleedTop + roomTop;
         const fw = cssW - g * 2;
-        const fh = cssH - bleedTop - gy - Math.round(gy * 0.75);
+        const top = bleedTop + gy + roomTop;
+        const fh = cssH - top - Math.round(gy * 0.75);
         let sx = fw / board.w;
         let sy = fh / board.h;
         // Tiles may stretch so the frame stays the same on every level; only past this (very short
@@ -168,7 +173,7 @@ export class BoardView {
         this.Sy = sy;
         this.S = Math.floor(Math.min(sx, sy));
         this.ox = Math.round(g + (fw - sx * board.w) / 2);
-        this.oy = Math.round(bleedTop + gy + (fh - sy * board.h) / 2);
+        this.oy = Math.round(top + (fh - sy * board.h) / 2);
     }
 
     cellCenter(x: number, y: number): { x: number; y: number } {
@@ -204,6 +209,8 @@ export class BoardView {
         this.slideTiles = new Set(st.placements.filter((p) => p.type === 'redirector').map((p) => `${p.x},${p.y}`));
         const S = this.S;
         const playing = st.mode !== 'edit';
+        // after a failed run the goal bubbles are back: each count moves to the other side of its spot
+        const badgeLow = (id: string) => !!st.alarm && !st.bubbleBelow.has(id);
         ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
         ctx.clearRect(0, 0, this.cssW, this.cssH);
         this.shake = Math.max(0, this.shake - dt * 30);
@@ -373,7 +380,7 @@ export class BoardView {
             if (st.sim && playing) {
                 const got = st.sim.events.filter((e) => e.type === 'deliver' && e.box === box.id && e.t <= st.runT).length;
                 const wrong = st.sim.events.some((e) => e.type === 'wrong' && e.box === box.id && e.t <= st.runT);
-                items.push({ depth: 3e6, draw: () => this.drawBoxBadge(c.x + S * 0.3, c.y - S * 0.42, got, look.wantCount, wrong) });
+                items.push({ depth: 3e6, draw: () => this.drawBoxBadge(c.x + S * 0.3, badgeLow(box.id) ? c.y + S * 0.64 : c.y - S * 0.42, got, look.wantCount, wrong) });
             }
         }
         items.sort((a, b) => a.depth - b.depth);
@@ -417,6 +424,8 @@ export class BoardView {
         this.curSim = st.sim;
         this.slideTiles = new Set(st.placements.filter((p) => p.type === 'redirector').map((p) => `${p.x},${p.y}`));
         const playing = st.mode !== 'edit';
+        // after a failed run the goal bubbles are back: each count moves to the other side of its spot
+        const badgeLow = (id: string) => !!st.alarm && !st.bubbleBelow.has(id);
         ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
         ctx.clearRect(0, 0, this.cssW, this.cssH);
         const gridTarget = playing ? 0 : st.preview || st.dragging ? 1.8 : 1;
@@ -505,7 +514,7 @@ export class BoardView {
             if (got >= want && !wrong) boxDone.add(box.id);
         }
 
-        this.three!.render({ time: st.time, dt, grid: this.gridA, machines, cats, markers, boxBump, boxDone, playing, shake: this.reducedMotion ? 0 : this.shake });
+        this.three!.render({ time: st.time, dt, grid: this.gridA, machines, cats, markers, boxBump, boxDone, playing, shake: this.reducedMotion ? 0 : this.shake, alarm: st.alarm });
         this.shake = Math.max(0, this.shake - dt * 30);
 
         // overlays: trajectory preview, badges, failure rings, effects
@@ -516,15 +525,21 @@ export class BoardView {
                 const c = this.cellCenter(box.x, box.y);
                 const got = st.sim.events.filter((e) => e.type === 'deliver' && e.box === box.id && e.t <= st.runT).length;
                 const wrong = st.sim.events.some((e) => e.type === 'wrong' && e.box === box.id && e.t <= st.runT);
-                this.drawBoxBadge(c.x + S * 0.34, c.y - S * 0.6, got, box.wants.reduce((n, w) => n + w.count, 0), wrong);
+                // (in the bottom row: beside its spot, off the fail line on the rail)
+                const low = badgeLow(box.id);
+                const side = low && box.y === board.h - 1 ? (box.x < board.w - 1 ? 0.82 : -0.82) : 0;
+                this.drawBoxBadge(c.x + S * (side || 0.34), side ? c.y + S * 0.3 : low ? c.y + S * 0.64 : c.y - S * 0.6, got, box.wants.reduce((n, w) => n + w.count, 0), wrong);
             }
         }
         if (st.fails && st.mode === 'result') {
             for (const f of st.fails) {
                 const c = this.cellCenter(f.x, f.y);
                 const pulse = 0.5 + 0.5 * Math.sin(st.time * 6);
-                ctx.strokeStyle = `rgba(235,70,80,${0.5 + 0.5 * pulse})`;
-                ctx.lineWidth = Math.max(2.5, S * 0.06);
+                // the first fail is the one the message is about: its tile glows, its cat sees stars
+                if (f === st.fails[0]) this.drawFailSpot(c.x, c.y, pulse);
+                if (f.cat !== undefined && (f.kind === 'bonk' || f.kind === 'loop')) this.drawStars(c.x, c.y, this.reducedMotion ? 0 : st.time);
+                ctx.strokeStyle = `rgba(229,52,66,${0.65 + 0.35 * pulse})`;
+                ctx.lineWidth = Math.max(3, S * 0.07);
                 ctx.beginPath();
                 ctx.ellipse(c.x, c.y, S * (0.5 + 0.06 * pulse), S * (0.44 + 0.05 * pulse), 0, 0, TAU);
                 ctx.stroke();
@@ -532,6 +547,53 @@ export class BoardView {
         }
         this.fx.update(dt);
         this.fx.draw(ctx);
+    }
+
+    /** A red glow over the tile where the run went wrong. */
+    private drawFailSpot(x: number, y: number, pulse: number): void {
+        const ctx = this.ctx;
+        const R = Math.max(this.Sx, this.Sy) * 0.62;
+        const g = ctx.createRadialGradient(x, y, R * 0.2, x, y, R);
+        g.addColorStop(0.35, 'rgba(255,50,62,0)');
+        g.addColorStop(0.72, `rgba(255,50,62,${0.34 + 0.16 * pulse})`);
+        g.addColorStop(1, 'rgba(255,60,70,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(x, y, R, R, 0, 0, TAU);
+        ctx.fill();
+    }
+
+    /** Three little stars circling over a dizzy head. */
+    private drawStars(x: number, y: number, time: number): void {
+        const ctx = this.ctx;
+        const S = this.S;
+        const cy = y - S * 0.82;
+        const rx = S * 0.36;
+        const ry = S * 0.1;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+        ctx.lineWidth = Math.max(1.5, S * 0.028);
+        ctx.beginPath();
+        ctx.ellipse(x, cy, rx, ry, 0, 0, TAU);
+        ctx.stroke();
+        for (let i = 0; i < 3; i++) {
+            const a = time * 2.6 + (i * TAU) / 3 - Math.PI / 2;
+            const r = S * (0.1 + 0.025 * Math.sin(a));
+            ctx.beginPath();
+            for (let k = 0; k < 10; k++) {
+                const q = (k * Math.PI) / 5 - Math.PI / 2;
+                const rr = k % 2 ? r * 0.48 : r;
+                ctx[k ? 'lineTo' : 'moveTo'](x + Math.cos(a) * rx + Math.cos(q) * rr, cy + Math.sin(a) * ry + Math.sin(q) * rr);
+            }
+            ctx.closePath();
+            ctx.lineJoin = 'round';
+            ctx.lineWidth = Math.max(2, S * 0.045);
+            ctx.strokeStyle = '#b87a10';
+            ctx.stroke();
+            ctx.fillStyle = '#ffd23f';
+            ctx.fill();
+        }
+        ctx.restore();
     }
 
     // ------------------------------------------------------------------ edit overlays
@@ -591,137 +653,100 @@ export class BoardView {
     }
 
     /**
-     * The next few tiles a cat would travel from this machine, taken from probe runs of the real
-     * simulation. Stops at the next machine or box, so it hints without solving the level.
+     * Where a cat goes from this machine, taken from a probe run of the real simulation (route.ts).
+     * Flights end exactly on the landing tile; walks stop at the next machine or box.
      */
     private drawTrajectory(tj: { x: number; y: number; sims: SimResult[] }, placements: Placement[], dragging: Placement | null, board: Board, time: number): void {
-        const S = this.S;
-        const other = (x: number, y: number) => (x !== tj.x || y !== tj.y) && placements.some((p) => p !== dragging && p.x === x && p.y === y);
-        for (const sim of tj.sims) {
-            for (const tr of sim.cats) {
-                const pts: { x: number; y: number }[] = [this.cellCenter(tj.x, tj.y)];
-                let end: 'more' | 'bad' | 'target' | 'none' = 'none';
-                let tiles = 0;
-                let lastDir: Dir = tr.moves[0]?.dir ?? 0;
-                for (const m of tr.moves) {
-                    if (m.kind === 'hold') continue;
-                    lastDir = m.dir;
-                    if (m.kind === 'bump' || m.kind === 'splash') {
-                        pts.push(this.cellCenter(m.fx + DX[m.dir] * 0.45, m.fy + DY[m.dir] * 0.45));
-                        end = 'bad';
-                        break;
-                    }
-                    if (m.kind === 'hop') {
-                        pts.push(this.cellCenter(m.tx, m.ty));
-                        end = 'target';
-                        break;
-                    }
-                    const b = this.cellCenter(m.tx, m.ty);
-                    if (m.kind === 'warp') {
-                        // dotted path breaks: draw this leg, then restart at the twin portal
-                        this.drawDots(pts.splice(0), time, 'none', m.dir);
-                        pts.push(b);
-                        continue;
-                    }
-                    if (m.kind === 'float') {
-                        const a = this.cellCenter(m.fx, m.fy);
-                        const n = Math.max(4, Math.round(Math.hypot(m.tx - m.fx, m.ty - m.fy) * 4));
-                        for (let i = 1; i <= n; i++) {
-                            const u = i / n;
-                            pts.push({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u - S * 0.4 * Math.min(1, u * 4, (1 - u) * 4) });
-                        }
-                    } else if (m.kind === 'fly') {
-                        const a = this.cellCenter(m.fx, m.fy);
-                        for (let i = 1; i <= 12; i++) {
-                            const u = i / 12;
-                            pts.push({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u - Math.sin(u * Math.PI) * S * 1.35 });
-                        }
-                    } else pts.push(b);
-                    tiles += m.kind === 'float' ? Math.abs(m.tx - m.fx) + Math.abs(m.ty - m.fy) : 1;
-                    if (!board.inside(m.tx, m.ty)) {
-                        end = 'bad';
-                        break;
-                    }
-                    const t = board.tile(m.tx, m.ty);
-                    if (t === 'crate' || t === 'puddle') {
-                        end = 'bad';
-                        break;
-                    }
-                    if (t === 'box' || other(m.tx, m.ty)) {
-                        end = 'target';
-                        break;
-                    }
-                    if (tiles >= TRAJ_TILES) {
-                        end = 'more';
-                        break;
-                    }
-                }
-                if (end === 'none') end = tr.end === 'delivered' ? 'target' : tr.end === 'loop' ? 'more' : 'bad';
-                this.drawDots(pts, time, end, lastDir);
-            }
-        }
+        const stops = placements.filter((p) => p !== dragging && (p.x !== tj.x || p.y !== tj.y));
+        for (const sim of tj.sims) for (const tr of sim.cats) for (const leg of routeLegs(tr, tj.x, tj.y, board, stops)) this.drawDots(leg, time);
     }
 
-    private drawDots(pts: { x: number; y: number }[], time: number, end: 'more' | 'bad' | 'target' | 'none', dir: Dir): void {
+    private drawDots(leg: RouteLeg, time: number): void {
         const ctx = this.ctx;
         const S = this.S;
-        if (pts.length < 2) return;
-        // a dot every ~0.22 tile along the polyline, marching forward, fading out
-        const step = S * 0.22;
-        let total = 0;
+        if (leg.pts.length < 2) return;
+        // Flights up or down the screen are drawn on the ground: height is also "up the screen", so an
+        // arc would run past the landing tile and come back.
+        const rise = leg.dir % 2 ? 0 : S;
+        const pts = leg.pts.map((p) => {
+            const g = this.ground(p.x, p.y);
+            return { x: g.x, y: g.y - p.lift * rise };
+        });
         const segs: number[] = [];
+        let total = 0;
         for (let i = 1; i < pts.length; i++) {
             const l = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
             segs.push(l);
             total += l;
         }
-        const off = (time * S * 0.6) % step;
+        const e = pts[pts.length - 1];
+        const lands = leg.flight && leg.end === 'land';
         ctx.save();
-        for (let dpos = off + S * 0.32; dpos < total - S * 0.06; dpos += step) {
-            let rem = dpos;
+        if (lands) {
+            // the landing spot: a soft disc on the tile, under the last dot
+            const pulse = this.reducedMotion ? 1 : 1 + 0.06 * Math.sin(time * 5);
+            ctx.fillStyle = 'rgba(255,255,255,0.45)';
+            ctx.strokeStyle = 'rgba(107,61,31,0.7)';
+            ctx.lineWidth = Math.max(2, S * 0.045);
+            ctx.beginPath();
+            ctx.ellipse(e.x, e.y, S * 0.27 * pulse, S * 0.19 * pulse, 0, 0, TAU);
+            ctx.fill();
+            ctx.stroke();
+        }
+        // Evenly spaced, standing still, with the last dot exactly on the end. A bright wave runs
+        // along them to show the way.
+        const from = Math.min(S * 0.32, total * 0.4);
+        const n = Math.max(1, Math.round((total - from) / (S * 0.24)));
+        const wave = this.reducedMotion ? -9 : ((time * 1.1) % 1.5) * n;
+        const last = leg.end === 'land' ? n : n - 1; // other ends have a mark of their own there
+        for (let k = 0; k <= last; k++) {
+            let rem = from + ((total - from) * k) / n;
             let i = 0;
             while (i < segs.length - 1 && rem > segs[i]) rem -= segs[i++];
-            const u = segs[i] ? rem / segs[i] : 0;
+            const u = segs[i] ? Math.min(1, rem / segs[i]) : 0;
             const x = pts[i].x + (pts[i + 1].x - pts[i].x) * u;
             const y = pts[i].y + (pts[i + 1].y - pts[i].y) * u;
-            ctx.globalAlpha = 0.95 - (dpos / total) * 0.5;
+            const lit = Math.max(0, 1 - Math.abs(k - wave) / 2);
+            ctx.globalAlpha = 0.75 + 0.25 * lit;
             ctx.fillStyle = '#fff';
-            ctx.strokeStyle = 'rgba(107,61,31,0.55)';
+            ctx.strokeStyle = 'rgba(107,61,31,0.6)';
             ctx.lineWidth = 1.5;
             ctx.beginPath();
-            ctx.arc(x, y, Math.max(2, S * 0.045), 0, TAU);
+            ctx.arc(x, y, Math.max(2.5, S * (0.055 + 0.02 * lit)), 0, TAU);
             ctx.fill();
             ctx.stroke();
         }
         ctx.globalAlpha = 0.9;
-        const e = pts[pts.length - 1];
-        if (end === 'none') {
+        if (leg.end === 'warp') {
             // end of a leg (a teleport): a small portal ring
             ctx.strokeStyle = 'rgba(166,107,255,0.8)';
             ctx.lineWidth = Math.max(2, S * 0.04);
             ctx.beginPath();
             ctx.ellipse(e.x, e.y, S * 0.14, S * 0.1, 0, 0, TAU);
             ctx.stroke();
-        } else if (end === 'bad') {
-            ctx.strokeStyle = '#e04050';
-            ctx.lineWidth = Math.max(2.5, S * 0.05);
-            const r = S * 0.1;
-            ctx.beginPath();
-            ctx.moveTo(e.x - r, e.y - r);
-            ctx.lineTo(e.x + r, e.y + r);
-            ctx.moveTo(e.x + r, e.y - r);
-            ctx.lineTo(e.x - r, e.y + r);
-            ctx.stroke();
-        } else if (end === 'target') {
+        } else if (leg.end === 'bad') {
+            const r = S * (leg.flight ? 0.14 : 0.1);
+            ctx.lineCap = 'round';
+            for (const [color, lw] of [['#fff', Math.max(5, S * 0.1)], ['#e04050', Math.max(2.5, S * 0.055)]] as const) {
+                ctx.strokeStyle = color;
+                ctx.lineWidth = lw;
+                ctx.beginPath();
+                ctx.moveTo(e.x - r, e.y - r);
+                ctx.lineTo(e.x + r, e.y + r);
+                ctx.moveTo(e.x + r, e.y - r);
+                ctx.lineTo(e.x - r, e.y + r);
+                ctx.stroke();
+            }
+        } else if (leg.end === 'target') {
             ctx.strokeStyle = 'rgba(107,61,31,0.6)';
             ctx.lineWidth = Math.max(2, S * 0.04);
             ctx.beginPath();
             ctx.ellipse(e.x, e.y, S * 0.2, S * 0.14, 0, 0, TAU);
             ctx.stroke();
-        } else {
+        } else if (leg.end === 'more') {
             ctx.fillStyle = 'rgba(107,61,31,0.55)';
             ctx.translate(e.x, e.y);
-            ctx.rotate((dir * Math.PI) / 2);
+            ctx.rotate((leg.dir * Math.PI) / 2);
             ctx.beginPath();
             ctx.moveTo(S * 0.12, 0);
             ctx.lineTo(-S * 0.04, -S * 0.1);
@@ -977,10 +1002,10 @@ export class BoardView {
             case 'fly': {
                 const a = this.ground(m.fx, m.fy);
                 const b = this.ground(m.tx, m.ty);
-                const e = easeInOut(u);
-                base.x = a.x + (b.x - a.x) * e;
-                base.y = a.y + (b.y - a.y) * e;
-                base.lift = Math.sin(u * Math.PI) * S * 1.35;
+                const f = flyAt(u);
+                base.x = a.x + (b.x - a.x) * f.along;
+                base.y = a.y + (b.y - a.y) * f.along;
+                base.lift = f.lift * S;
                 base.breathe = false;
                 base.mood = 'surprised';
                 if (u < 0.1) {
@@ -1001,8 +1026,7 @@ export class BoardView {
                 const b = this.ground(m.tx, m.ty);
                 base.x = a.x + (b.x - a.x) * u;
                 base.y = a.y + (b.y - a.y) * u;
-                const up = Math.min(1, u * 5, (1 - u) * 5);
-                base.lift = S * (0.5 + 0.08 * Math.sin(t * 9)) * up;
+                base.lift = S * floatAt(u).lift * (1 + 0.16 * Math.sin(t * 9));
                 base.air = true;
                 base.breathe = false;
                 base.rot = Math.sin(t * 7 + tr.id) * 0.25;
@@ -1247,10 +1271,6 @@ function lerpP(a: { x: number; y: number }, b: { x: number; y: number }, u: numb
 function bez(a: { x: number; y: number }, c: { x: number; y: number }, b: { x: number; y: number }, w: number) {
     const v = 1 - w;
     return { x: v * v * a.x + 2 * v * w * c.x + w * w * b.x, y: v * v * a.y + 2 * v * w * c.y + w * w * b.y };
-}
-
-function easeInOut(u: number): number {
-    return u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
 }
 
 function easeOutBack(u: number): number {

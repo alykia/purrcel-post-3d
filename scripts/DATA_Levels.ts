@@ -75,7 +75,7 @@ export interface TrayItem {
 export type Difficulty = 'easy' | 'medium' | 'challenging';
 
 export interface LevelDef {
-    /** Unique level number (1-170 across the adventure). */
+    /** Unique level number (1-180 across the adventure). */
     id: number;
     /** Short playful name. */
     name: string;

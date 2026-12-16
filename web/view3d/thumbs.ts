@@ -12,10 +12,15 @@ import { CatForm, CatColor } from '../../scripts/DATA_Cats';
 import { Mood } from '../../scripts/SIM_Run';
 import { WorldDef } from '../../scripts/DATA_Worlds';
 import { isSettled, model } from './assets';
-import { CatRig } from './catRig';
+import { CatRig, GEAR_SCALE } from './catRig';
 import { MachineObj } from './machines';
 
 const RES = 160;
+
+/** Fluffy cat icons are framed this much wider, for their fur: draw them this much bigger. */
+export const FLUFF_ROOM = 1.2;
+/** Framing of a peeking goal cat, in units of a medium cat (0.62 wide). */
+export const PEEK = { frame: 1.5, look: 0.32, ledge: 0.29, body: 0.62 };
 
 export interface MachineThumb {
     type: ComponentType;
@@ -50,6 +55,7 @@ export class Thumbs {
         key.position.set(-3, 6, 5);
         const rim = new THREE.DirectionalLight('#ffffff', 0.6);
         rim.position.set(4, 3, -4);
+        for (const l of [hemi, key, rim]) l.layers.enableAll();
         this.scene.add(hemi, key, rim);
     }
 
@@ -114,31 +120,84 @@ export class Thumbs {
         return c;
     }
 
-    /** A cat icon: three-quarter front view so the round face reads. */
-    cat(attrs: CatAttrs, mood: Mood | null = null): HTMLCanvasElement | null {
+    /** Any small scene as a picture of w x h CSS px (the toolbox, the cats' shelf). */
+    picture(scene: THREE.Scene, cam: THREE.Camera, w: number, h: number): HTMLCanvasElement {
+        const r = this.renderer;
+        const dpr = Math.min(3, window.devicePixelRatio || 1);
+        const out = document.createElement('canvas');
+        out.width = Math.round(w * dpr);
+        out.height = Math.round(h * dpr);
+        r.setSize(out.width, out.height, false);
+        r.shadowMap.enabled = true;
+        r.shadowMap.type = THREE.PCFShadowMap;
+        r.render(scene, cam);
+        out.getContext('2d')!.drawImage(r.domElement, 0, 0);
+        r.setSize(RES, RES, false);
+        // only the lights own anything here: the pieces share their geometry with the kits
+        scene.traverse((o) => (o as THREE.DirectionalLight).isDirectionalLight && (o as THREE.DirectionalLight).dispose());
+        return out;
+    }
+
+    private poseRig(attrs: CatAttrs, mood: Mood | null, heading: number): CatRig {
+        if (!this.rig) {
+            this.rig = new CatRig();
+            this.rig.puff = 1;
+        }
+        // Settle the pose (heading easing, face cell) with a few updates.
+        const pose = { key: 'thumb', X: 0, Y: 0, Z: 0, heading, attrs, bob: 0, walk: 0, mood, squash: 0, rot: 0, alpha: 1, seed: 1.3, scale: 1, belly: 0, air: false, breathe: false };
+        for (let i = 0; i < 40; i++) this.rig.update(pose, 2 + i * 0.05, 0.05);
+        return this.rig;
+    }
+
+    /**
+     * A goal cat peeking over a ledge, facing us: the cat, and its front paws on their own to lay over
+     * the ledge. Both pictures cover PEEK.frame cat-units; the ledge's top runs PEEK.ledge below the middle.
+     */
+    peek(attrs: CatAttrs): { cat: HTMLCanvasElement; paws: HTMLCanvasElement } | null {
         if (!model('mochi-cat')) return null;
-        const key = `cat|${catKey(attrs)}|${mood ?? ''}|${this.generation}`;
+        const key = `peek|${catKey(attrs)}|${this.generation}`;
+        const hit = this.cache.get(key);
+        const hitPaws = this.cache.get(`${key}|paws`);
+        if (hit && hitPaws) return { cat: hit, paws: hitPaws };
+        const rig = this.poseRig(attrs, 'happy', 0);
+        const unit = GEAR_SCALE[attrs.size];
+        const snap = (layer: number) => {
+            this.camera.layers.set(layer);
+            return this.shoot(rig.root, PEEK.frame * unit, PEEK.look * unit, 10);
+        };
+        rig.root.scale.set(0.94, 1.12, 1); // sitting up: a little taller and rounder
+        rig.pawLayer(1);
+        const cat = snap(0);
+        const paws = snap(1);
+        rig.pawLayer(0);
+        rig.root.scale.set(1, 1, 1);
+        this.camera.layers.set(0);
+        this.cache.set(key, cat);
+        this.cache.set(`${key}|paws`, paws);
+        return { cat, paws };
+    }
+
+    /** A cat icon: three-quarter front view so the round face reads. */
+    cat(attrs: CatAttrs, mood: Mood | null = null, heading = 0.35): HTMLCanvasElement | null {
+        if (!model('mochi-cat')) return null;
+        const key = `cat|${catKey(attrs)}|${mood ?? ''}|${heading}|${this.generation}`;
         const hit = this.cache.get(key);
         if (hit) return hit;
-        if (!this.rig) this.rig = new CatRig();
-        const rig = this.rig;
-        // Settle the pose (heading easing, face cell) with a few updates.
-        const pose = { key: 'thumb', X: 0, Y: 0, Z: 0, heading: 0.35, attrs, bob: 0, walk: 0, mood, squash: 0, rot: 0, alpha: 1, seed: 1.3, scale: 1, belly: 0, air: false, breathe: false };
-        for (let i = 0; i < 40; i++) rig.update(pose, 2 + i * 0.05, 0.05);
+        const rig = this.poseRig(attrs, mood, heading);
         // Frame on the cat's size so small cats look small and big ones big, like the board.
         const box = new THREE.Box3().setFromObject(rig.root);
         const size = box.getSize(new THREE.Vector3());
         const big = Math.max(size.x, size.y, size.z);
-        const frame = big * 0.98 + 0.12;
+        const frame = (big * 0.98 + 0.12) * (attrs.fluffy ? FLUFF_ROOM : 1);
         const c = this.shoot(rig.root, frame, box.min.y + size.y * 0.45 + frame * 0.04, 18);
         this.cache.set(key, c);
         return c;
     }
 
-    /** A machine icon at the game's camera angle. */
-    machine(m: MachineThumb, world: WorldDef, accent: string): HTMLCanvasElement | null {
+    /** A machine icon at the game's camera angle; `tiny`: seen more from the front, for a clear shape at letter size. */
+    machine(m: MachineThumb, world: WorldDef, accent: string, tiny = false): HTMLCanvasElement | null {
         if (!isSettled('workshop-kit') && !model('workshop-kit')) return null;
-        const key = `m|${world.id}|${m.type}|${m.dir}|${m.color ?? ''}|${m.form ?? ''}|${m.pair ?? ''}|${this.generation}`;
+        const key = `m|${world.id}|${m.type}|${m.dir}|${m.color ?? ''}|${m.form ?? ''}|${m.pair ?? ''}|${tiny}|${this.generation}`;
         const hit = this.cache.get(key);
         if (hit) return hit;
         let obj = this.machines.get(`${world.id}|${m.type}`);
@@ -148,7 +207,7 @@ export class Thumbs {
         }
         obj.update({ type: m.type, dir: m.dir, color: m.color, form: m.form, pair: m.pair ?? 0, busy: null }, 1.2, 0.016, accent);
         // a slight three-quarter angle shows the machine's shape (the Slide's steps and chute) better
-        const c = this.shootFit(obj.root, 44, 0.42);
+        const c = tiny ? this.shootFit(obj.root, 22, 0.5) : this.shootFit(obj.root, 44, 0.42);
         this.cache.set(key, c);
         return c;
     }

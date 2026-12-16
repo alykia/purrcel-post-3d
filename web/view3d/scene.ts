@@ -19,8 +19,10 @@ import { DestKind, WorldDef } from '../../scripts/DATA_Worlds';
 import { Dir, DX, DY } from '../../scripts/SIM_Types';
 import { ComponentType } from '../../scripts/DATA_Components';
 import { model, namedRoot, onModelLoaded } from './assets';
+import { CloseUp, CloseUpSpec } from './closeUp';
 import { CatPose, CatRig } from './catRig';
 import { MachineObj, MachineState } from './machines';
+import { sharedPiece } from './uiArt';
 import { PAD_HEX, softMat } from './palette';
 import { BOX_TAG_COLORS } from '../machineArt';
 
@@ -67,6 +69,8 @@ export interface Frame3D {
     boxDone: Set<string>;
     playing: boolean;
     shake: number;
+    /** Failed run: the frame turns red and its corners become alarm lamps. */
+    alarm?: boolean;
 }
 
 const DEG = Math.PI / 180;
@@ -107,6 +111,14 @@ export class View3D {
     private dests = new Map<string, { obj: THREE.Object3D; kind: DestKind; parts: Record<string, THREE.Object3D | null>; X: number; Z: number }>();
     private puddles: THREE.Mesh[] = [];
     private gridMesh: THREE.Mesh | null = null;
+    /** The frame's parts, with their own and their alarm-red materials. */
+    private rails: { mesh: THREE.Mesh; calm: THREE.MeshStandardMaterial; red: THREE.MeshStandardMaterial }[] = [];
+    private frontRails: THREE.Object3D[] = [];
+    private caps: THREE.Object3D[] = [];
+    private lamps: { root: THREE.Object3D; glass: THREE.MeshStandardMaterial[]; halo: THREE.Sprite }[] = [];
+    /** 0 calm .. 1 full alarm. */
+    private alarm = 0;
+    private alarmAt = 0;
     private motes: THREE.Points | null = null;
     private dirty = true;
     private ready = false;
@@ -133,7 +145,7 @@ export class View3D {
         this.renderer.toneMapping = THREE.NeutralToneMapping;
         this.renderer.toneMappingExposure = 1.0;
         this.renderer.shadowMap.enabled = true;
-        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.renderer.shadowMap.type = THREE.PCFShadowMap;
         this.renderer.shadowMap.autoUpdate = false;
         this.renderer.autoClear = false;
         this.renderer.setClearColor(0x000000, 0);
@@ -241,6 +253,11 @@ export class View3D {
         for (const c of [...this.static3d.children]) this.static3d.remove(c);
         this.dests.clear();
         this.puddles = [];
+        this.rails = [];
+        this.frontRails = [];
+        this.caps = [];
+        this.lamps = [];
+        this.alarm = 0;
         const T = w.theme;
         const W = b.w * this.tileW;
         const D = b.h * this.tileD;
@@ -285,6 +302,8 @@ export class View3D {
                 o.rotation.y = rot;
                 o.scale.x = len;
                 shadowed(o);
+                this.alarmable(o);
+                this.frontRails.push(o);
                 this.static3d.add(onPass(o, PASS_BOARD));
             };
             for (let x = 0; x < b.w; x++) {
@@ -307,10 +326,13 @@ export class View3D {
                 o.position.set(x, 0, z);
                 shadowed(o);
                 this.static3d.add(onPass(o, PASS_BOARD));
+                this.caps.push(o);
+                this.addLamp(x, z);
             }
             const under = new THREE.Mesh(new RoundedBoxGeometry(W + 0.6, 0.12, D + 0.6, 3, 0.05), softMat(shade(T.frame, -0.05), 0.7));
             under.position.y = -0.14;
             under.receiveShadow = true;
+            this.alarmable(under);
             this.static3d.add(onPass(under, PASS_BOARD));
         }
         if (kitTile) {
@@ -444,6 +466,68 @@ export class View3D {
         sc.updateProjectionMatrix();
         this.fill.position.set(R, R * 0.6, R);
         this.ready = true;
+    }
+
+    // ------------------------------------------------------------------ red alert
+
+    /** Remember a frame part so it can turn red (and back). */
+    private alarmable(o: THREE.Object3D): void {
+        o.traverse((n) => {
+            const mesh = n as THREE.Mesh;
+            if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+            const calm = mesh.material as THREE.MeshStandardMaterial;
+            this.rails.push({ mesh, calm, red: calm.clone() });
+        });
+    }
+
+    private addLamp(x: number, z: number): void {
+        const root = sharedPiece('alarm_lamp') ?? standInLamp();
+        const glass: THREE.MeshStandardMaterial[] = [];
+        root.traverse((n) => {
+            const m = n as THREE.Mesh;
+            if (!m.isMesh || (m.material as THREE.Material).name !== 'lamp_glass') return;
+            const g = (m.material as THREE.MeshStandardMaterial).clone();
+            g.color.set('#d3202c');
+            g.emissive.set('#ff1420');
+            m.material = g;
+            glass.push(g);
+        });
+        root.position.set(x, 0, z);
+        root.visible = false;
+        shadowed(root);
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTexture(), color: '#ff4a3d', transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }));
+        halo.position.y = 0.4;
+        halo.scale.setScalar(1.15);
+        root.add(halo);
+        this.static3d.add(onPass(root, PASS_BOARD));
+        this.lamps.push({ root, glass, halo });
+    }
+
+    private playAlarm(on: boolean, time: number, dt: number): void {
+        if (on && this.alarm === 0) this.alarmAt = time;
+        const was = this.alarm;
+        this.alarm = on ? Math.min(1, this.alarm + dt * 5) : Math.max(0, this.alarm - dt * 6);
+        if (this.alarm === 0 && was === 0) return;
+        const a = this.alarm;
+        // two quick flashes to catch the eye, then a slow glow
+        const t = time - this.alarmAt;
+        const beat = this.reducedMotion ? 0.6 : t < 1 ? 0.5 + 0.5 * Math.cos(t * Math.PI * 4) : 0.55 + 0.3 * Math.sin((t - 1) * 3.2);
+        const RED = new THREE.Color('#e5404a');
+        for (const r of this.rails) {
+            r.red.color.copy(r.calm.color).lerp(RED, a);
+            r.red.emissive.set('#ff2030');
+            r.red.emissiveIntensity = a * (0.08 + 0.16 * beat);
+            r.mesh.material = a > 0 ? r.red : r.calm;
+        }
+        // the front and back rails swell a little: one of them carries the message
+        for (const o of this.frontRails) if (Math.abs(o.rotation.y) < 0.01 || Math.abs(Math.abs(o.rotation.y) - Math.PI) < 0.01) o.scale.z = 1 + a * 0.35;
+        for (const c of this.caps) c.visible = a < 0.35;
+        for (const l of this.lamps) {
+            l.root.visible = a >= 0.35;
+            l.root.scale.setScalar(this.reducedMotion ? 1 : easeOutBack(Math.min(1, Math.max(0.01, (a - 0.35) / 0.65))));
+            for (const g of l.glass) g.emissiveIntensity = 0.1 + beat * 0.55;
+            (l.halo.material as THREE.SpriteMaterial).opacity = a * (0.12 + 0.3 * beat);
+        }
     }
 
     // ------------------------------------------------------------------ frame
@@ -602,6 +686,9 @@ export class View3D {
             const still = !prev || (Math.hypot(X - prev.X, Z - prev.Z) < 0.002 && !f.playing);
             if (still || c.box) h = c.facing > 0 ? 0.35 : -0.35;
             if (c.box) h = 0;
+            // after a failed run the cat sits up and looks at the player, so its dizzy face shows
+            const sitsUp = !!f.alarm && !c.box && !!prev && Math.hypot(X - prev.X, Z - prev.Z) < 0.004;
+            if (sitsUp) h = 0;
             this.catPrev.set(c.key, { X, Z, h });
             rig.update(
                 {
@@ -611,6 +698,7 @@ export class View3D {
                     Z,
                     heading: h,
                     inBox: !!c.box,
+                    tilt: sitsUp ? this.alarm * 0.16 : 0,
                     sleepy: !!c.box && dest?.kind === 'bed' && c.mood === 'happy',
                 },
                 time,
@@ -640,6 +728,7 @@ export class View3D {
         cam.updateProjectionMatrix();
 
         this.playIntro(time);
+        this.playAlarm(!!f.alarm, time, dt);
         // draw: board + machines, then cats / crates / destinations on top
         const r = this.renderer;
         r.shadowMap.needsUpdate = true;
@@ -649,6 +738,20 @@ export class View3D {
         r.clearDepth();
         cam.layers.set(PASS_TOP);
         r.render(this.scene, cam);
+        if (this.closeUp) {
+            r.clearDepth();
+            this.closeUp.render(r, this.vw, this.vh, time, dt);
+        }
+    }
+
+    /** The win moment over the board (null = none). */
+    private closeUp: CloseUp | null = null;
+    showCloseUp(spec: CloseUpSpec | null): void {
+        this.closeUp?.dispose();
+        this.closeUp = spec ? new CloseUp(spec, this.reducedMotion) : null;
+    }
+    moveCloseUp(to: CloseUpSpec['to']): void {
+        this.closeUp?.moveTo(to);
     }
 }
 
@@ -685,7 +788,7 @@ export function tint(o: THREE.Object3D, name: string, color: string): void {
 }
 
 /** Height of the seat inside each destination (where a delivered cat sits). */
-function destSeat(kind: DestKind): number {
+export function destSeat(kind: DestKind): number {
     switch (kind) {
         case 'box':
             return 0.02;
@@ -700,6 +803,35 @@ function destSeat(kind: DestKind): number {
         case 'cushion':
             return 0.16;
     }
+}
+
+let halo: THREE.Texture | null = null;
+
+/** A soft round glow. */
+function haloTexture(): THREE.Texture {
+    if (halo) return halo;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 64;
+    const ctx = cv.getContext('2d')!;
+    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,255,255,0.9)');
+    g.addColorStop(0.35, 'rgba(255,255,255,0.35)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    halo = new THREE.CanvasTexture(cv);
+    return halo;
+}
+
+/** Until the real lamp has loaded: a plain red knob. */
+function standInLamp(): THREE.Object3D {
+    const g = new THREE.Group();
+    const m = softMat('#e5484d', 0.35).clone();
+    m.name = 'lamp_glass';
+    const s = new THREE.Mesh(new THREE.SphereGeometry(0.22, 20, 14), m);
+    s.position.y = 0.2;
+    g.add(s);
+    return g;
 }
 
 function gridTexture(w: number, h: number, ink: string): THREE.Texture {

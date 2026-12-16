@@ -5,16 +5,16 @@ the floor, press the **paw** and watch squishy mochi cats go through your contra
 must reach the right delivery spot with the right **colour**, **size**, **floof**, **form** and
 **gear** (antennas, wings, cloaks, armour, crowns).
 
-Six themed worlds, 170 levels in all:
+Six themed worlds, 180 levels in all:
 
 | World | Levels | New in this world | Delivery spot |
 |---|---|---|---|
-| 1 The Cat Workshop | 1-10 (10) | Slide, Paw Launcher, Paint, Chonk, Smol, Copycat | boxes |
-| 2 Past Your Bedtime | 11-25 (15) | Dream Portal, Fluffifier | beds |
-| 3 Space | 26-50 (25) | Antenna Machine, Anti-Gravity Beam, space colours | UFOs |
-| 4 Gothic | 51-80 (30) | Bat Wings, Cloak, Supernatural Converter | coffins |
-| 5 Robot Factory | 81-120 (40) | Robot Converter, Magnetic Launcher | charging stations |
-| 6 Medieval Kingdom | 121-170 (50) | Armour Forge, Crown Machine, Catapult | royal cushions |
+| 1 The Cat Workshop | 1-15 (15) | Slide, Paint Booth, Paw Launcher | boxes |
+| 2 Past Your Bedtime | 16-35 (20) | Fluffifier, Chonk Machine, Dream Portal | beds |
+| 3 Space | 36-60 (25) | Antenna Machine, Anti-Gravity Beam, Copycat, space colours | UFOs |
+| 4 Gothic | 61-90 (30) | Supernatural Converter, Bat Wings, Cloak | coffins |
+| 5 Robot Factory | 91-130 (40) | Robot Converter, Magnetic Launcher, Smol Machine | charging stations |
+| 6 Medieval Kingdom | 131-180 (50) | Armour Forge, Crown Machine | royal cushions |
 
 Finishing every level of a world opens the next one. Vite + TypeScript + three.js: the board is drawn
 in 3D with a fixed camera, but the rules are a deterministic 2D grid simulation, so the same machines
@@ -53,8 +53,10 @@ screens: `menu.mp3`, `map.mp3`, `workshop.mp3`, `bedtime.mp3`, `space.mp3`, `got
 3. Tap a placed machine to rotate, flip, recolour or remove it, or drag it somewhere else.
    Dotted trails show where the cats will go. Undo and Reset are under the board.
 4. Press the **paw**. If something goes wrong, press it again: your machines stay where they are.
-5. Stuck? The bulb gives hints: first which machine helps, then where it goes, and only if you ask,
-   the full solution.
+5. Stuck? The bulb gives hints, and its number says how many this level has left. Try first: each
+   hint needs a new run that failed (at least one machine down, and the cats doing something they
+   had not done before). Hints go from what went wrong, to which machine could help, to where one
+   goes. Asking again without a new try only repeats the last hint. They never finish a level.
 
 Keyboard: Space = play / stop, R = rotate, F = flip, C = colour, Delete = remove, Ctrl+Z = undo.
 
@@ -81,13 +83,17 @@ A level is solved when every box got exactly what it asked for and no cat went i
 
 ## Levels and generation
 
-- `scripts/DATA_WorldLevels.ts`: the adventure. World sizes (`WORLD_SIZE`) and the hand-made levels
-  that teach each world's machines. `scripts/DATA_WorldGen.ts`: the other 147 levels, made by
-  `tools/build-worlds.ts` and frozen, so they never change.
+- `scripts/DATA_Lessons.ts`: how the adventure teaches, level by level. Every machine comes alone,
+  then two of it, then mixed with known ones for two levels, before the next machine appears. Each
+  entry lists exactly the machines in that level, with its name and hint. `scripts/GEN_Teaching.ts`
+  checks the finished levels against those rules.
+- `scripts/DATA_WorldLevels.ts`: the adventure. World sizes (`WORLD_SIZE`) and the hand-made lessons.
+  `scripts/DATA_WorldGen.ts`: the other lessons and levels, made by `tools/build-worlds.ts` and
+  frozen, so they never change. They only use machines that have been taught.
 - Every world starts gentler than the last one ended and climbs to a finale; every fifth level is a
   breather or a many-cats spectacle, every tenth a mini-boss.
 - `scripts/DATA_Campaign.ts`, `scripts/DATA_CampaignGen.ts`: the 2D prototype's 50 levels, kept as a
-  regression set for `npm.cmd test`. World 1 reuses its teaching levels.
+  regression set for `npm.cmd test`. The adventure reuses a few of its first levels.
 - `scripts/DATA_Levels.ts`: the level format (layout text, start spots and their cats, box orders,
   tray, fixed machines, hint, difficulty, hidden reference solution). A start spot is an edge door
   (`door(side, at, cats)`) or a cushion inside the board (`pad(x, y, dir, cats)`); all cats set
@@ -114,10 +120,13 @@ A level is solved when every box got exactly what it asked for and no cat went i
 
 ## Tools
 
-- `npx tsx tools/worlds.ts`: validates the 170 adventure levels with the real simulation.
+- `npm.cmd test`: all three level checks: the original 2D campaign (a regression set), then the two below.
+- `npx tsx tools/worlds.ts`: validates the 180 adventure levels with the real simulation, and the
+  teaching order.
+- `npx tsx tools/route-check.ts`: every launcher, magnet and beam, on every tile, in every direction: the
+  dotted preview must end exactly where the cat lands.
 - `npx tsx tools/build-worlds.ts`: regenerates `DATA_WorldGen.ts` (about 3 minutes, fixed seeds; names come
   from `tools/world-names.ts`). Only on purpose: after a plan or generator change it replaces those levels.
-- `npm.cmd test`: validates the original 2D campaign (kept as a regression set).
 - `npx tsx tools/levels.ts --solve [--level N]`: brute-forces levels and counts their solutions.
 - `npx tsx tools/gen.ts --n 300 [--tier medium] [--template teleport] [--seed 1] [--show]`: generator
   bench (success rate, rejects, timing, determinism, variety).
@@ -131,13 +140,23 @@ A level is solved when every box got exactly what it asked for and no cat went i
 - `scripts/` (no DOM, shared by the game and the tools): `DATA_*` data (`DATA_Worlds.ts` worlds
   and themes, `DATA_WorldLevels.ts` the adventure), `SIM_Board.ts` layout parsing and placement
   rules, `SIM_Run.ts` the simulation, `GEN_*` generation and validation.
-- `web/game.ts` level flow, input, HUD, hints. `web/screens.ts` main menu, world map, level paths,
-  pause, settings, credits. `web/progress.ts` saves (and migration from the 2D prototype).
+- `web/game.ts` level flow, input, HUD, the hint button. `web/hints.ts` the hint rules:
+  how many a level has (1 or 2 machines: 1 or 2 hints, 3 to 5: 3, more: 4) and what each one says. It
+  looks for a way to finish the player's own build before using the reference solution. Used hints are
+  saved, and come back only when the level is solved. `web/screens.ts` main menu, world map, level grids,
+  pause, settings, credits, a new world's arrival. The map's "Coming soon" islands: `COMING_SOON` in
+  `scripts/DATA_Worlds.ts` (add a finished world to `WORLDS`, then lower it by one). `web/wishes.ts` the goal bubbles (a tiny Fluffifier beside the letter means a fluffy cat): their shape, and
+  where they go (above their spot, tail in its middle; below or to the side only to keep something in sight). `web/progress.ts` saves (and migration from the 2D prototype).
 - `web/view3d/`: `scene.ts` the 3D board, `catRig.ts` the mochi cat (moods, poses, accessories),
   `fur.ts` the fluffy coat,
   `machines.ts` machines, `gear.ts` accessories, `dioramas.ts` menu and map islands,
-  `thumbs.ts` 3D icons for the order card and tray, `assets.ts` model loading.
-- `web/render.ts` playback timing and the 2D overlay (trajectories, labels). `web/fx.ts`
-  particles. `web/audio.ts` synthesized sounds. `web/music.ts` optional music files.
-- `public/models/`: the mochi cat and one kit per world, built by Astra in Blender (sources and
+  `closeUp.ts` the winning cats up close,
+  `thumbs.ts` 3D icons for the shelf, goal cats (fluffy ones extra furry) and tray, `uiArt.ts` the toolbox, shelf, level-grid
+  frame and pause pillow drawn from the `*-ui` models, `assets.ts` model loading.
+- `web/render.ts` playback timing and the 2D overlay (route dots, labels). `web/route.ts` where those dots go. `web/fx.ts`
+  particles. `web/audio.ts` the sounds (recordings cut by `tools/sounds/`, with
+  synth stand-ins), `web/meows.ts` real
+  meows by cat size and mood (CC0 recordings, sources listed there). `web/music.ts` optional music files.
+- `public/models/`: the mochi cat, one kit per world, one toolbox-and-shelf set per
+  world (`<world>-ui.glb`) and `moments.glb` (pause, map and credits pieces), built by Astra in Blender (sources and
   briefs are kept locally, not in this repo). A world without its kit falls back to the Workshop kit and code shapes.
