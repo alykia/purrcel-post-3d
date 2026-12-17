@@ -253,8 +253,8 @@ export class Visitors {
     private bats(): void {
         const { W, D, low } = this.g;
         const spots: [number, number, number, number][] = [
-            [-W / 2 + 0.35, -D / 2 - 0.95, 0.75, 0.3],
-            [W / 2 - 0.35, -D / 2 - 0.85, 0.7, 0.28],
+            [-W / 2 + 0.35, -D / 2 - 0.45, 0.75, 0.16],
+            [W / 2 - 0.35, -D / 2 - 0.42, 0.7, 0.16],
             [W * 0.12, low, W * 0.55, 0.1],
         ];
         spots.forEach(([x, z, rx, rz], i) => {

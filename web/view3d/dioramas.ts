@@ -15,7 +15,8 @@ import { MachineObj } from './machines';
 import { softMat } from './palette';
 import { shade, shadowed, standInCrate, standInDest, standInProp, tint } from './scene';
 import { BOX_TAG_COLORS } from '../machineArt';
-import { castlePiece, waveFlags } from './kingdom';
+import { toyScenery } from './backdrops';
+import { castlePiece, Live, waveFlags } from './kingdom';
 import { sharedPiece } from './uiArt';
 
 type Behaviour = 'idle' | 'walk' | 'box' | 'hop' | 'thrown';
@@ -123,8 +124,8 @@ export class Diorama {
     private machine: MachineObj | null = null;
     /** Title screen only. */
     private launcher: MachineObj | null = null;
-    /** World 7's little castle. */
-    private castle: THREE.Object3D | null = null;
+    /** What moves in the toy version of the world's scenery. */
+    private live: Live | null = null;
     private cloud: THREE.Group;
     private cloudT = -1;
     private dest: THREE.Object3D;
@@ -168,13 +169,15 @@ export class Diorama {
             [-0.05, -0.7, 0.55],
             [0.5, -0.62, 0.42],
         ];
-        this.castle = world.id === 'medieval' ? castlePiece('castle_mini') : null;
-        if (this.castle) {
-            this.castle.position.set(-R * 0.02, 0.03, -R * 0.58);
-            this.castle.scale.setScalar((R / 1.75) * 0.95);
-            this.root.add(this.castle);
+        const castle = world.id === 'medieval' ? castlePiece('castle_mini') : null;
+        const toy = castle ? { o: castle, live: (time: number) => waveFlags(castle, time) } : toyScenery(world.id);
+        if (toy) {
+            toy.o.position.set(-R * (world.id === 'gothic' ? 0.2 : 0.02), 0.03, -R * 0.58); // clear of the coffin's lid
+            toy.o.scale.setScalar((R / 1.75) * 0.95);
+            this.root.add(toy.o);
+            this.live = toy.live;
         }
-        const n = this.castle ? 0 : Math.max(1, Math.min(BACK.length, props.length));
+        const n = toy ? 0 : Math.max(1, Math.min(BACK.length, props.length));
         for (let i = 0; i < n; i++) {
             const prop = props.length ? props[(world.number + i) % props.length].clone(true) : standInProp(world, world.number);
             prop.position.set(BACK[i][0] * R, 0.03, BACK[i][1] * R);
@@ -238,7 +241,7 @@ export class Diorama {
     update(time: number, dt: number): void {
         const R = this.R;
         this.clock = time;
-        if (this.castle) waveFlags(this.castle, time);
+        this.live?.(time);
         const pk = time - this.pokeAt;
         const show = time % THROW.loop;
         if (this.launcher) {

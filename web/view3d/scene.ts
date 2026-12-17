@@ -20,7 +20,8 @@ import { Dir, DX, DY } from '../../scripts/SIM_Types';
 import { ComponentType } from '../../scripts/DATA_Components';
 import { model, namedRoot, onModelLoaded } from './assets';
 import { Visitors } from './visitors';
-import { dressKingdom, waveFlags } from './kingdom';
+import { dressScenery, sceneryFile } from './backdrops';
+import { dressKingdom, Live } from './kingdom';
 import { CloseUp, CloseUpSpec } from './closeUp';
 import { OrderRow, OrderSpec, OrderView } from './orderView';
 import { CatPose, CatRig } from './catRig';
@@ -198,8 +199,8 @@ export class View3D {
 
     /** Level intro: the board springs in, then its pieces pop onto the tiles one by one. */
     private introPending = false;
-    /** World 7's castle, behind the board. */
-    private castle: THREE.Object3D | null = null;
+    /** What moves around the board in the worlds with scenery of their own. */
+    private backdrop: Live | null = null;
     private introAt = -1;
     private pops: { o: THREE.Object3D; s: THREE.Vector3; delay: number }[] = [];
     /** Reduced effects: no intro. */
@@ -348,7 +349,12 @@ export class View3D {
                 for (let x = 0; x < b.w; x++) {
                     const p = this.tileToWorld(x, y);
                     const o = kitTile.clone(true);
-                    tint(o, 'grass_lawn', (x + y) % 2 ? T.tileAlt : T.tile); // the garden's two greens
+                    const colour = (x + y) % 2 ? T.tileAlt : T.tile;
+                    tint(o, 'grass_lawn', colour); // the garden's two greens
+                    tint(o, 'fabric_lavender', colour); // the bedroom's patchwork quilt
+                    tint(o, 'moon_floor', colour);
+                    tint(o, 'castle_floor', colour);
+                    tint(o, 'metal_floor', colour);
                     o.position.set(p.x, 0, p.z);
                     o.scale.set(this.tileW, 1, this.tileD);
                     o.traverse((n) => {
@@ -449,10 +455,11 @@ export class View3D {
         for (const g of [model(`${w.id}-kit`)]) for (const o of g?.scene.children ?? []) if (o.name.startsWith('prop_')) propNames.push(o.name);
         if (!propNames.length && w.id === 'workshop') for (const o of model('workshop-kit')?.scene.children ?? []) if (o.name.startsWith('prop_')) propNames.push(o.name);
         const lowPx = this.map.low ?? this.vh - 90;
-        this.castle = null;
-        if (w.id === 'medieval') {
+        this.backdrop = null;
+        if (sceneryFile(w.id)) {
+            const dress: typeof dressKingdom = w.id === 'medieval' ? dressKingdom : (...a) => dressScenery(w.id, ...a);
             const sink = 0.3 / Math.tan(this.elev); // (the ground lies lower than the floor)
-            this.castle = dressKingdom(
+            this.backdrop = dress(
                 {
                     W,
                     D,
@@ -473,7 +480,7 @@ export class View3D {
                 },
             );
         }
-        if (!this.castle) dressWorld(this.static3d, w, W, D, fromKit, propNames);
+        if (!this.backdrop) dressWorld(this.static3d, w, W, D, fromKit, propNames);
 
         // little life around the edges
         const low = this.pageToWorld(this.vw / 2, lowPx).z;
@@ -610,7 +617,7 @@ export class View3D {
         // grid
         if (this.gridMesh) (this.gridMesh.material as THREE.MeshBasicMaterial).opacity = Math.min(1, f.grid * 0.42);
         this.visitors?.update(time, this.reducedMotion ? dt * 0.5 : dt);
-        if (this.castle && !this.reducedMotion) waveFlags(this.castle, time);
+        if (this.backdrop && !this.reducedMotion) this.backdrop(time);
         // motes drift
         if (this.motes) {
             this.motes.rotation.y = Math.sin(time * 0.05) * 0.05;

@@ -6,7 +6,8 @@ import { CatAttrs, CatColor, COLOR_LABEL, describeCat, SIZES } from '../scripts/
 import { COMPONENTS, ComponentType, isConfigurable, Placement, TIMING } from '../scripts/DATA_Components';
 import { LevelDef, TrayItem } from '../scripts/DATA_Levels';
 import { CAMPAIGN_SIZE, usesSizes, WORLD_LEVELS, WORLD_START } from '../scripts/DATA_WorldLevels';
-import { machineName, WorldDef, WORLDS } from '../scripts/DATA_Worlds';
+import { machineName, WorldDef, WorldId, WORLDS } from '../scripts/DATA_Worlds';
+import { sceneryFile } from './view3d/backdrops';
 import { View3D } from './view3d/scene';
 import type { OrderRow } from './view3d/orderView';
 import { loadModel, onModelLoaded } from './view3d/assets';
@@ -144,7 +145,7 @@ export class Game {
         void loadModel('workshop-kit').then(() => {
             // then the other finished world kits, quietly, for the map islands, icons and accessories
             void loadModel('visitors');
-            const later = () => [...KITS_READY.map((k) => `${k}-kit`), 'medieval-castle'].forEach((m, i) => setTimeout(() => void loadModel(m), 400 * i));
+            const later = () => [...KITS_READY.map((k) => `${k}-kit`), ...KITS_READY.flatMap((k) => sceneryFile(k) ?? [])].forEach((m, i) => setTimeout(() => void loadModel(m), 400 * i));
             if ('requestIdleCallback' in window) (window as unknown as { requestIdleCallback: (f: () => void) => void }).requestIdleCallback(later);
             else setTimeout(later, 800);
         });
@@ -323,7 +324,8 @@ export class Game {
         if (this.view.three) {
             loadUi(world);
             void loadModel(`${world.id}-kit`);
-            if (world.id === 'medieval') void loadModel('medieval-castle');
+            const scenery = sceneryFile(world.id);
+            if (scenery) void loadModel(scenery);
             this.view.three.setWorld(world);
             this.view.three.setBoard(this.board);
         }
@@ -2305,4 +2307,4 @@ export const WIN_LINES: Partial<Record<string, [string[], string[]]>> = {
 };
 
 /** World kits that exist in public/models (add a world here when its Astra kit lands). */
-const KITS_READY = ['garden', 'bedtime', 'space', 'gothic', 'robots', 'medieval'];
+const KITS_READY: WorldId[] = ['garden', 'bedtime', 'space', 'gothic', 'robots', 'medieval'];

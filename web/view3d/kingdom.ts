@@ -21,10 +21,21 @@ export interface Courtyard {
     low: number;
 }
 
-/** The castle was composed for this camera, on a page this many metres wide. */
+/** What moves in a world's surroundings, at a given time. */
+export type Live = (time: number) => void;
+
+/** The backdrops were composed for this camera, on a page this many metres wide. */
 const ELEV = (56 * Math.PI) / 180;
 const PAGE = 8;
-const FLOOR = -0.3;
+/** The ground around the board. */
+export const FLOOR = -0.3;
+
+/** Scales a backdrop: the same size on the page whatever the tiles' size, as tall whatever the camera's tilt. */
+export function fitPage(o: THREE.Object3D, c: Courtyard): number {
+    const s = Math.min(c.view, c.W + 1.5) / PAGE;
+    o.scale.set(s, (s * Math.cos(ELEV)) / Math.cos(c.elev), (s * Math.sin(ELEV)) / Math.sin(c.elev));
+    return s;
+}
 
 /** A piece of the castle file, its pennants ready to wave. */
 export function castlePiece(name: string): THREE.Object3D | null {
@@ -41,13 +52,11 @@ export function waveFlags(castle: THREE.Object3D, time: number): void {
 }
 
 /** Everything around the board; `add` puts each piece in the scene. Null until the model is there. */
-export function dressKingdom(c: Courtyard, fromKit: (n: string) => THREE.Object3D | null, add: (o: THREE.Object3D) => void): THREE.Object3D | null {
+export function dressKingdom(c: Courtyard, fromKit: (n: string) => THREE.Object3D | null, add: (o: THREE.Object3D) => void): Live | null {
     const castle = castlePiece('castle');
     if (!castle) return null;
     const { W, D } = c;
-    // the same size on the page whatever the tiles' size, and as tall whatever the camera's tilt
-    const s = Math.min(c.view, W + 1.5) / PAGE;
-    castle.scale.set(s, (s * Math.cos(ELEV)) / Math.cos(c.elev), (s * Math.sin(ELEV)) / Math.sin(c.elev));
+    const s = fitPage(castle, c);
     castle.position.set(0, FLOOR, -D / 2 - 0.5);
     add(castle);
 
@@ -83,5 +92,5 @@ export function dressKingdom(c: Courtyard, fromKit: (n: string) => THREE.Object3
     put('prop_tree', -side - 3.4, 0.2, 0, 1);
     put('prop_tree', side + 3.5, D / 2 - 1.6, 0.8, 1);
     put('prop_shields', side + 3.3, -D / 2 + 0.9, -0.35, 1);
-    return castle;
+    return (time) => waveFlags(castle, time);
 }
