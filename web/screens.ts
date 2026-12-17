@@ -23,7 +23,7 @@ const CREDITS: ([small: string, big: string] | 'cat')[] = [
     ['Game design & direction', 'The Purrcel Post team'],
     ['Code', 'Claude (Anthropic)'],
     'cat',
-    ['3D art', 'Astra 6.3 in Blender'],
+    ['3D art', 'Blender'],
     ['Built with', 'three.js, Vite, TypeScript'],
     'cat',
     ['Sounds', 'Made in code, live'],
